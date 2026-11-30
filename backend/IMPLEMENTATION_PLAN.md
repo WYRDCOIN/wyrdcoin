@@ -16,7 +16,7 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 ## Phase 0: Project Setup & Foundation
 
 ### Step 0.1: Set Up Testing Infrastructure
-- [x] Create `go.mod` file with module name `github.com/wrdcoin/backend`
+- [x] Create `go.mod` file with module name `github.com/wyrdcoin/backend`
 - [x] Add initial Go version constraint
 - [x] Create `tests/` directory for test files
 - [x] Create `tests/test_helpers.go` with test utilities
@@ -44,16 +44,16 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Create empty files in each directory for organization
 
 ### Step 0.4: Create Main Entry Point
-- [ ] Create `main.go` with:
+- [x] Create `main.go` with:
   - Package declaration and imports
   - Config loading function stub
   - Database connection stub
   - API router initialization stub
   - HTTP server startup stub
   - Error handling setup
-- [ ] Add basic logging to main.go
-- [ ] Create test for main.go startup
-- [ ] Run with `go run main.go` (should fail gracefully with errors)
+- [x] Add basic logging to main.go
+- [x] Create test for main.go startup
+- [x] Run with `go run main.go` (should fail gracefully with errors)
 
 ### Step 0.5: Create Configuration Management
 - [ ] Create `internal/config/config.go` with:

@@ -50,7 +50,7 @@ WYRDCOIN is a lightweight, low-cost crypto wallet and community platform that co
 ## Project Structure
 
 ```
-wrdcoin/
+wyrdcoin/
 |-- node/             # forked Nano node
 ├── backend/          # Go API server
 ├── frontend/         # Web wallet
@@ -64,7 +64,7 @@ wrdcoin/
 ```bash
 # Clone and setup
 git clone <repo>
-cd wrdcoin
+cd wyrdcoin
 
 # Backend setup
 cd backend
