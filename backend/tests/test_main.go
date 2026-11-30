@@ -1,19 +1,29 @@
 package tests
 
 import (
+	"fmt"
+	"net/http/httptest"
 	"testing"
 )
 
+// TestMain is the main entry point for running tests
+// It sets up any test fixtures and runs cleanup after all tests complete
 func TestMain(m *testing.M) {
-	// Main test function
+	// Run all tests
 	m.Run()
 }
 
-func TestBasic(t *testing.T) {
-	// Basic test to verify testing infrastructure works
-	value := true
-	if value != true {
-		t.Error("t != true")
+// Helper function to create test server responses
+func createTestResponse(t *testing.T, status int, body interface{}) *httptest.ResponseRecorder {
+	t.Helper()
+
+	rec := httptest.NewRecorder()
+	rec.WriteHeader(status)
+
+	// Set body
+	if body != nil {
+		rec.Write([]byte(fmt.Sprintf("%v", body)))
 	}
-	t.Log("Basic test passed!")
+
+	return rec
 }

@@ -24,10 +24,9 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Verify setup with `go test -v ./tests/`
 
 ### Step 0.2: Set Up Testing Framework
-- [ ] Add testing dependencies (`testing`, `httptest` built-in)
-- [ ] Add mock testing library if needed (`stretchr/testify`)
-- [ ] Create `tests/test_main.go` with test main function
-- [ ] Verify setup with `go test -v ./tests/`
+- [x] Add testing dependencies (`testing`, `httptest` built-in)
+- [x] Create `tests/test_main.go` with test main function
+- [x] Verify setup with `go test -v ./tests/`
 
 ### Step 0.3: Create Project Structure
 - [ ] Create directory structure:
