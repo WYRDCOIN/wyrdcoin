@@ -1,0 +1,455 @@
+# WYRDCOIN Backend Implementation Plan
+
+## Overview
+This document provides a step-by-step implementation plan for the WYRDCOIN backend API. Each step is designed to be completed incrementally with immediate testing and validation.
+
+**Goal:** Build a Go backend API that can run locally, integrate with Nano blockchain, and provide wallet management functionality.
+
+**Tech Stack:**
+- Language: Go (Golang)
+- Database: SQLite
+- Blockchain: Nano RPC
+- Authentication: Discord OAuth2
+
+---
+
+## Phase 0: Project Setup & Foundation
+
+### Step 0.1: Set Up Testing Infrastructure
+- [x] Create `go.mod` file with module name `github.com/wrdcoin/backend`
+- [x] Add initial Go version constraint
+- [x] Create `tests/` directory for test files
+- [x] Create `tests/test_helpers.go` with test utilities
+- [x] Create `tests/test_main.go` with test main function
+- [x] Verify setup with `go test -v ./tests/`
+
+### Step 0.2: Set Up Testing Framework
+- [ ] Add testing dependencies (`testing`, `httptest` built-in)
+- [ ] Add mock testing library if needed (`stretchr/testify`)
+- [ ] Create `tests/test_main.go` with test main function
+- [ ] Verify setup with `go test -v ./tests/`
+
+### Step 0.3: Create Project Structure
+- [ ] Create directory structure:
+  - `internal/api/` - API handlers and routes
+  - `internal/db/` - Database layer
+  - `internal/blockchain/` - Nano blockchain integration
+  - `internal/auth/` - Authentication (Discord OAuth)
+  - `internal/config/` - Configuration management
+  - `internal/models/` - Data models
+  - `internal/services/` - Business logic
+  - `handlers/` - HTTP handlers
+  - `middleware/` - HTTP middleware
+  - `config/` - Config files
+  - `scripts/` - Utility scripts
+- [ ] Create empty files in each directory for organization
+
+### Step 0.4: Create Main Entry Point
+- [ ] Create `main.go` with:
+  - Package declaration and imports
+  - Config loading function stub
+  - Database connection stub
+  - API router initialization stub
+  - HTTP server startup stub
+  - Error handling setup
+- [ ] Add basic logging to main.go
+- [ ] Create test for main.go startup
+- [ ] Run with `go run main.go` (should fail gracefully with errors)
+
+### Step 0.5: Create Configuration Management
+- [ ] Create `internal/config/config.go` with:
+  - Config struct with all necessary fields (database, nano RPC, discord, server)
+  - Config loading from file (ENV) or environment variables
+  - Config validation
+  - Default values
+- [ ] Create `.env.example` with sample configuration
+- [ ] Add test for config loading
+
+### Step 0.6: Set Up Logging
+- [ ] Create `internal/logging/logger.go` with:
+  - Logger initialization function
+  - File and console output options
+  - Log levels (debug, info, warn, error)
+- [ ] Update main.go to use logger
+- [ ] Create test for logger initialization
+
+### Step 0.7: Create Error Handling Package
+- [ ] Create `internal/errors/errors.go` with:
+  - Custom error type
+  - HTTP error responses
+  - Error constants and codes
+- [ ] Update main.go to use custom errors
+- [ ] Create test for error handling
+
+### Step 0.8: Set Up Build Commands (Makefile)
+- [ ] Create `Makefile` with:
+  - `make build` - Build the application
+  - `make run` - Run the application
+  - `make test` - Run tests
+  - `make clean` - Clean build artifacts
+  - `make dev` - Development mode
+
+### Step 0.9: Add Test Scripts
+- [ ] Create `scripts/test.sh` with:
+  - Test execution
+  - Coverage reporting
+  - Cleanup
+- [ ] Run test script to verify setup
+
+### Step 0.10: Create Test Infrastructure
+- [ ] Create `tests/test_setup.go` with:
+  - Test database setup
+  - Test config setup
+  - Test cleanup
+- [ ] Verify tests run with `go test -v ./...`
+
+---
+
+## Phase 1: Database Layer
+
+### Step 1.1: Set Up SQLite Dependencies
+- [ ] Add SQLite driver: `github.com/mattn/go-sqlite3`
+- [ ] Add `github.com/golang-migrate/migrate/v4` for migrations
+- [ ] Create `go.sum` verification
+- [ ] Run `go mod tidy`
+
+### Step 1.2: Create Database Models
+- [ ] Create `internal/models/user.go` with User struct:
+  - ID, DiscordID, Email, Balance, CreatedAt, UpdatedAt
+- [ ] Create `internal/models/transaction.go` with Transaction struct:
+  - ID, From, To, Amount, Hash, Status, CreatedAt
+- [ ] Create unit tests for models
+
+### Step 1.3: Implement Database Connection
+- [ ] Create `internal/db/connection.go` with:
+  - Database initialization function
+  - Connection pool configuration
+  - Error handling
+- [ ] Create test for database connection
+
+### Step 1.4: Create Schema Migrations
+- [ ] Create `internal/db/migrations/migrate.go` with:
+  - Migration runner
+  - Initial schema creation (users, transactions tables)
+  - Indexes for common queries
+- [ ] Create test for migration execution
+
+### Step 1.5: Implement Repository Layer
+- [ ] Create `internal/db/repositories/user_repository.go` with:
+  - GetUserByID, GetUserByDiscordID
+  - CreateUser, UpdateUser
+  - UserExistsByDiscordID
+- [ ] Create `internal/db/repositories/transaction_repository.go` with:
+  - GetTransactionsByUser
+  - GetTransactionByID
+  - CreateTransaction
+  - GetTransactionByHash
+- [ ] Create tests for repositories
+
+### Step 1.6: Add Database Service
+- [ ] Create `internal/db/service.go` with:
+  - Database initialization wrapper
+  - Dependency injection setup
+  - Error propagation
+- [ ] Create test for database service
+
+---
+
+## Phase 2: Nano Blockchain Integration
+
+### Step 2.1: Set Up Nano RPC Client
+- [ ] Create `internal/blockchain/client.go` with:
+  - Nano RPC client struct
+  - RPC endpoint configuration
+  - HTTP client with timeout
+- [ ] Create test for client initialization
+
+### Step 2.2: Implement Account Management
+- [ ] Create `internal/blockchain/accounts.go` with:
+  - GetAccountBalance
+  - GetAccountHistory
+  - GetAccountInfo
+  - CheckAccountExists
+- [ ] Create tests for account functions
+
+### Step 2.3: Implement Transaction Functions
+- [ ] Create `internal/blockchain/transactions.go` with:
+  - SendTransaction (with work generation)
+  - GetTransactionStatus
+  - GetBlock
+  - VerifyBlock
+- [ ] Create tests for transaction functions
+
+### Step 2.4: Add Work Generation
+- [ ] Create `internal/blockchain/work.go` with:
+  - GenerateWork function
+  - Validate work hash
+  - Work timeout configuration
+- [ ] Create tests for work generation
+
+### Step 2.5: Create Blockchain Service
+- [ ] Create `internal/blockchain/service.go` with:
+  - Service initialization
+  - Connection management
+  - Error handling
+  - Health check function
+- [ ] Create test for blockchain service
+
+---
+
+## Phase 3: Authentication (Discord OAuth)
+
+### Step 3.1: Set Up Discord Dependencies
+- [ ] Add `golang.org/x/oauth2` for OAuth2 flow
+- [ ] Add session management library or use standard library `net/http` sessions
+- [ ] Add http-client for Discord API
+
+### Step 3.2: Create Auth Models
+- [ ] Create `internal/models/discord_user.go` with:
+  - DiscordID, Username, Avatar, Verified, CreatedAt
+  - Session token fields (sessionToken, tokenExpiry)
+- [ ] Create test for Discord user models
+
+### Step 3.3: Implement OAuth Flow
+- [ ] Create `internal/auth/oauth.go` with:
+  - Discord OAuth client setup
+  - Authorization URL generation
+  - Token exchange
+  - User info fetching
+- [ ] Create tests for OAuth flow (mock responses)
+- [ ] Create `internal/auth/session.go` with:
+  - Session token generation (secure random)
+  - Session storage (in-memory or database-backed)
+  - Session validation
+  - Token expiry management
+- [ ] Add login/logout session handling
+
+### Step 3.4: Create Session Token Management
+- [ ] Create `internal/auth/session.go` with:
+  - Session token generation (cryptographically secure random)
+  - Session storage (in-memory cache + database for persistence)
+  - Session validation against stored data
+  - Token expiry handling (with refresh capability)
+  - Session cleanup for expired tokens
+  - Secret key management for token signing
+- [ ] Create tests for session token handling
+- [ ] Implement token refresh mechanism (using Discord refresh token)
+
+### Step 3.5: Implement Auth Middleware
+- [ ] Create `middleware/auth.go` with:
+  - Session token validation middleware (extract and validate session from request)
+  - Authorization checks using session context
+  - Request context binding with user data
+  - Logout/session invalidation support
+- [ ] Create tests for auth middleware
+
+---
+
+## Phase 4: API Endpoints - User Management
+
+### Step 4.1: Create Base Handler
+- [ ] Create `handlers/base_handler.go` with:
+  - Base handler struct
+  - JSON response helpers
+  - Error response helpers
+- [ ] Create test for base handler responses
+
+### Step 4.2: Implement Auth Handler
+- [ ] Create `handlers/auth_handler.go` with:
+  - Login endpoint handler
+  - Register endpoint handler
+  - Logout endpoint handler
+  - Refresh token handler
+- [ ] Create tests for auth handlers
+
+### Step 4.3: Create Auth Routes
+- [ ] Create `internal/api/routes.go` with:
+  - Auth routes (POST /auth/login, POST /auth/register)
+  - Protected routes prefix
+- [ ] Create test for auth routes
+
+### Step 4.4: Implement User Service
+- [ ] Create `internal/services/user_service.go` with:
+  - GetUserByID
+  - GetUserByDiscordID
+  - CreateUserFromDiscord
+  - UpdateUser
+- [ ] Create tests for user service
+
+---
+
+## Phase 5: API Endpoints - Wallet
+
+### Step 5.1: Create Wallet Service
+- [ ] Create `internal/services/wallet_service.go` with:
+  - GetBalance
+  - GetTransactionHistory
+  - GetWalletInfo
+- [ ] Create tests for wallet service
+
+### Step 5.2: Implement Balance Handler
+- [ ] Create `handlers/wallet_handler.go` with:
+  - GET /wallet/balance handler
+  - GET /wallet/info handler
+  - GET /wallet/history handler
+- [ ] Create tests for wallet handlers
+
+### Step 5.3: Create Wallet Routes
+- [ ] Add wallet routes to `internal/api/routes.go`:
+  - GET /wallet/balance
+  - GET /wallet/info
+  - GET /wallet/history
+- [ ] Create test for wallet routes
+
+---
+
+## Phase 6: API Endpoints - Transfers
+
+### Step 6.1: Implement Transfer Service
+- [ ] Create `internal/services/transfer_service.go` with:
+  - ValidateTransfer
+  - GenerateWork
+  - SendTransaction
+  - RecordTransaction
+  - VerifyTransaction
+- [ ] Create tests for transfer service
+
+### Step 6.2: Implement Transfer Handler
+- [ ] Create `handlers/transfer_handler.go` with:
+  - POST /wallet/transfer handler
+  - Input validation
+  - Error handling
+  - Transaction recording
+- [ ] Create tests for transfer handler
+
+### Step 6.3: Create Transfer Routes
+- [ ] Add transfer route to `internal/api/routes.go`:
+  - POST /wallet/transfer
+- [ ] Create test for transfer route
+
+### Step 6.4: Add Transaction Validation
+- [ ] Implement balance check before transfer
+- [ ] Implement recipient address validation
+- [ ] Implement amount validation
+
+---
+
+## Phase 7: Error Handling & Middleware
+
+### Step 7.1: Implement Rate Limiting
+- [ ] Create `middleware/ratelimit.go` with:
+  - In-memory rate limiter
+  - Token bucket algorithm
+  - Rate limit headers
+- [ ] Create tests for rate limiter
+
+### Step 7.2: Implement Request Logging
+- [ ] Create `middleware/logging.go` with:
+  - Request logging middleware
+  - Response time tracking
+  - Structured logging
+- [ ] Create tests for logging middleware
+
+### Step 7.3: Add CORS Middleware
+- [ ] Create `middleware/cors.go` with:
+  - CORS configuration
+  - CORS middleware function
+- [ ] Create tests for CORS middleware
+
+---
+
+## Phase 8: Integration & Wiring
+
+### Step 8.1: Update Main.go
+- [ ] Connect all components in `main.go`:
+  - Load config
+  - Initialize logging
+  - Setup database
+  - Initialize blockchain client
+  - Setup routes
+  - Start server
+- [ ] Run full application
+
+### Step 8.2: Create Health Check
+- [ ] Implement GET /health endpoint
+- [ ] Add database health check
+- [ ] Add blockchain health check
+
+---
+
+## Phase 9: Documentation & Polish
+
+### Step 9.1: Add API Documentation
+- [ ] Create `docs/api.md` with:
+  - Endpoint descriptions
+  - Request/response examples
+  - Error codes
+
+### Step 9.2: Add README
+- [ ] Update `README.md` with:
+  - Build instructions
+  - Configuration guide
+  - Usage examples
+  - API endpoints
+
+---
+
+## Phase 10: Testing & Validation
+
+### Step 10.1: Implement Integration Tests
+- [ ] Add integration tests for database layer
+- [ ] Add integration tests for blockchain client
+- [ ] Add integration tests for API handlers
+- [ ] Add integration tests for full workflows
+
+### Step 10.2: Add E2E Tests
+- [ ] Create `tests/e2e/` directory
+- [ ] Add end-to-end test scenarios
+- [ ] Add test for complete user journey
+
+### Step 10.3: Run Final Validation
+- [ ] Execute `make test` to verify all tests pass
+- [ ] Check coverage reports
+- [ ] Run E2E test scenarios
+---
+
+## Final State Checklist
+
+When complete, the backend should be able to:
+
+- [ ] Start with `make run` or `go run main.go`
+- [ ] Connect to Nano RPC node (localhost:8080)
+- [ ] Initialize SQLite database with schema
+- [ ] Accept Discord OAuth authentication
+- [ ] Return user balance via API
+- [ ] Process transfers (with work generation)
+- [ ] Log all operations
+- [ ] Pass all tests with `make test` showing good coverage
+
+---
+
+## Testing Strategy
+
+Testing is integrated throughout the implementation from the start:
+
+1. **Phase 0**: Testing infrastructure is set up immediately with test infrastructure, build commands, and scripts
+2. **Each Phase**: Individual tests written alongside implementation
+3. **Integration**: Integration tests in Phase 10 verify complete workflows
+4. **E2E**: End-to-end tests validate full user journeys
+
+Key testing practices:
+- Unit tests for each component
+- Integration tests for database and blockchain layers
+- Middleware tests for rate limiting, logging, and CORS
+- E2E tests for complete user flows
+- Coverage reporting via `make test`
+
+---
+
+## Notes
+
+- Each step includes testing as part of the step
+- Build and test infrastructure is available from Step 0.1
+- Dependencies are added as needed for each phase
+- Documentation is updated incrementally
+- Consider adding metrics/middleware for production later

@@ -1,0 +1,82 @@
+# WYRDCOIN - Weird Girl City Coin
+
+A fun, community-driven crypto coin project built on the Nano blockchain for a community of weird girls!
+
+## Overview
+
+WYRDCOIN is a lightweight, low-cost crypto wallet and community platform that combines:
+- A Nano-based blockchain for instant, fee-free transactions
+- A web-based wallet for sending, receiving, and holding WYRDCOIN
+- Discord integration for easy authentication and balance checking
+
+## High-Level Plan
+
+### Phase 1: Core Blockchain Setup (Backend)
+- Fork Nano and configure for WYRDCOIN token
+
+### Phase 2: Web Wallet Backend
+- Set up wallet database (SQLite)
+- Implement basic wallet API endpoints:
+  - `GET /wallet/balance` - Check user balance
+  - `POST /wallet/transfer` - Send WYRD to another address
+  - `POST /wallet/register` - Register new user wallet
+- Discord auth
+
+### Phase 3: Web Wallet Frontend
+- Build responsive web interface with:
+  - Dashboard showing balance and recent transactions
+  - Send forms
+  - Transaction history
+- Tech stack: basic html/css/javascript
+
+### Phase 4: Discord Integration
+- Discord OAuth2 authentication
+- Commands:
+  - `!balance` - Check your WYRD balance
+  - `!send <address> <amount>` - Transfer WYRD
+  - `!claim` - Register wallet and claim initial tokens
+
+## Technical Stack
+
+| Component | Technology |
+|-----------|------------|
+| Blockchain | Nano (forked) |
+| Backend | Go (Golang) |
+| Database | SQLite |
+| Frontend | html/css/javascript |
+| Discord | Discord.js/REST API |
+| Hosting | VPS |
+
+## Project Structure
+
+```
+wrdcoin/
+|-- node/             # forked Nano node
+├── backend/          # Go API server
+├── frontend/         # Web wallet
+├── discord/          # Discord bot
+├── docs/             # Documentation
+└── scripts/          # Deployment & utility scripts
+```
+
+## Getting Started
+
+```bash
+# Clone and setup
+git clone <repo>
+cd wrdcoin
+
+# Backend setup
+cd backend
+go mod download
+
+# Frontend setup
+cd frontend
+npm install
+
+# Discord bot setup
+cd discord
+npm install
+```
+
+---

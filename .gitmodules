@@ -1,0 +1,3 @@
+[submodule "node/nano-node"]
+	path = node/nano-node
+	url = https://github.com/nanocurrency/nano-node.git
