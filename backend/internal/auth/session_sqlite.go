@@ -13,7 +13,7 @@ import (
 	"github.com/wyrdcoin/backend/internal/models"
 )
 
-// SQLiteSessionStore persists application sessions. Raw bearer tokens are
+// SQLiteSessionStore persists application sessions. Raw session tokens are
 // never stored; only their SHA-256 hashes are kept in the database.
 type SQLiteSessionStore struct {
 	db  *sql.DB

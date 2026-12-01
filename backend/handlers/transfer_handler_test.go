@@ -55,7 +55,7 @@ func transferHandlerRequest(t *testing.T, handler http.Handler, method, path, bo
 		if err != nil {
 			t.Fatalf("create session: %v", err)
 		}
-		request.Header.Set("Authorization", "Bearer "+session.SessionToken)
+		request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: session.SessionToken})
 		if identity {
 			next := handler
 			handler = middleware.RequireAuth(store, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

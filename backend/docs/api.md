@@ -11,7 +11,8 @@ The current configured address is `users.nano_account`. Do not expose Nano priva
 ## Conventions
 
 - JSON responses use `Content-Type: application/json`.
-- Authenticated routes require a valid WYRDCOIN session, supplied as `Authorization: Bearer <session-token>` or the `wyrdcoin_session` cookie.
+- Authenticated routes require the `wyrdcoin_session` HttpOnly cookie. The browser sends it automatically on same-origin requests. The API does not accept bearer headers for WYRDCOIN sessions.
+- Browser clients should use same-origin URLs. Cross-origin cookie-authenticated writes are rejected with `403 Forbidden`. If using a reverse proxy, preserve the public `Host` header for browsers that send `Origin` but not `Sec-Fetch-Site`.
 - The API does not return internal database IDs unless explicitly documented.
 - Nano amounts and balances are decimal strings in raw units. Clients should preserve them as strings; converting to JavaScript numbers can lose precision. Account addresses (Nano `nano_...` values) are the public identifiers used to receive/send funds.
 - Error response shape is `{ "message": "..." }`. Unknown/internal errors return a generic message rather than exposing implementation details.

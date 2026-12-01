@@ -1,14 +1,19 @@
 package main
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/wyrdcoin/backend/internal/auth"
 	"github.com/wyrdcoin/backend/internal/logging"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 // setTestEnv pins every environment variable NewApplication reads, so neither
@@ -25,14 +30,14 @@ func setTestEnv(t *testing.T) {
 
 	t.Setenv("SERVER_HOST", "localhost")
 	t.Setenv("SERVER_PORT", "8080")
-	t.Setenv("DATABASE_DSN", "test.db")
+	t.Setenv("DATABASE_DSN", filepath.Join(t.TempDir(), "test.db"))
 	t.Setenv("NANO_RPC_URL", "http://localhost:7076")
 	t.Setenv("DISCORD_CLIENT_ID", "test-id")
 	t.Setenv("DISCORD_CLIENT_SECRET", "test-secret")
 	t.Setenv("DISCORD_REDIRECT_URI", "http://localhost:8080/auth/callback")
 }
 
-// TestNewApplication tests that the application can be created with stub dependencies
+// TestNewApplication checks wiring against a fresh SQLite file.
 func TestNewApplication(t *testing.T) {
 	setTestEnv(t)
 
@@ -56,10 +61,117 @@ func TestNewApplication(t *testing.T) {
 	if app.router == nil {
 		t.Fatal("Application router should not be nil")
 	}
+	t.Cleanup(func() { closeApplication(app) })
 	callback := httptest.NewRecorder()
 	app.router.ServeHTTP(callback, httptest.NewRequest(http.MethodGet, "/auth/callback", nil))
 	if callback.Code != http.StatusBadRequest {
 		t.Errorf("/auth/callback status = %d, want %d for missing OAuth state", callback.Code, http.StatusBadRequest)
+	}
+
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/wallet"},
+		{http.MethodPost, "/wallet/example/transfer/prepare"},
+		{http.MethodPost, "/wallet/example/transfer"},
+	} {
+		w := httptest.NewRecorder()
+		app.router.ServeHTTP(w, httptest.NewRequest(route.method, route.path, nil))
+		if w.Code != http.StatusUnauthorized || w.Header().Get("X-RateLimit-Limit") == "" {
+			t.Errorf("%s %s = %d, headers %v; want auth rejection and rate limit headers", route.method, route.path, w.Code, w.Header())
+		}
+	}
+	for _, table := range []string{"users", "transactions", "auth_sessions", "transfer_intents"} {
+		var name string
+		if err := app.db.Connection().DB().QueryRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&name); err != nil {
+			t.Errorf("missing migration table %s: %v", table, err)
+		}
+	}
+}
+
+func TestBrowserSessionReachesWalletRoutes(t *testing.T) {
+	setTestEnv(t)
+	const account = "nano_example"
+	nano := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req["action"] != "account_info" || req["account"] != account {
+			t.Errorf("unexpected Nano request: %v (%v)", req, err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, `{"frontier":"mock-frontier","balance":"42"}`)
+	}))
+	defer nano.Close()
+	t.Setenv("NANO_RPC_URL", nano.URL)
+	app, err := NewApplication()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeApplication(app)
+	user := models.User{DiscordID: "browser-user", NanoAccount: account}
+	if err := app.db.Users().CreateUser(t.Context(), &user); err != nil {
+		t.Fatal(err)
+	}
+	store, err := auth.NewSQLiteSessionStore(app.db.Connection().DB())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.Create(models.DiscordUser{DiscordID: user.DiscordID}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
+	refresh.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: session.SessionToken})
+	w := httptest.NewRecorder()
+	app.router.ServeHTTP(w, refresh)
+	cookies := w.Result().Cookies()
+	if w.Code != http.StatusOK || len(cookies) != 1 || !cookies[0].HttpOnly {
+		t.Fatalf("refresh = %d, want success with one HttpOnly cookie", w.Code)
+	}
+
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/wallet"},
+		{http.MethodGet, "/auth/me"},
+		{http.MethodPost, "/auth/refresh"},
+		{http.MethodPost, "/auth/logout"},
+		{http.MethodPost, "/wallet/" + account + "/transfer"},
+	} {
+		r := httptest.NewRequest(route.method, route.path, nil)
+		r.Header.Set("Authorization", "Bearer "+cookies[0].Value)
+		w := httptest.NewRecorder()
+		app.router.ServeHTTP(w, r)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s accepted a session token without a cookie: status %d", route.method, route.path, w.Code)
+		}
+	}
+
+	for _, tc := range []struct {
+		method, path, origin, fetchSite string
+		wantStatus                      int
+	}{
+		{http.MethodGet, "/wallet", "", "same-origin", http.StatusOK},
+		{http.MethodPost, "/wallet/" + account + "/transfer/prepare", "http://wallet.example", "same-origin", http.StatusBadRequest},
+		{http.MethodPost, "/wallet/" + account + "/transfer/prepare", "http://other.wallet.example", "same-site", http.StatusForbidden},
+		{http.MethodPost, "/wallet/" + account + "/transfer", "http://other.example", "", http.StatusForbidden},
+		{http.MethodPost, "/auth/logout", "http://other.example", "cross-site", http.StatusForbidden},
+		{http.MethodPost, "/auth/refresh", "http://other.example", "cross-site", http.StatusForbidden},
+		{http.MethodGet, "/wallet", "", "same-origin", http.StatusOK},
+	} {
+		r := httptest.NewRequest(tc.method, "http://wallet.example"+tc.path, strings.NewReader(`{}`))
+		r.AddCookie(cookies[0])
+		r.Header.Set("Content-Type", "application/json")
+		if tc.origin != "" {
+			r.Header.Set("Origin", tc.origin)
+		}
+		if tc.fetchSite != "" {
+			r.Header.Set("Sec-Fetch-Site", tc.fetchSite)
+		}
+		w := httptest.NewRecorder()
+		app.router.ServeHTTP(w, r)
+		if w.Code != tc.wantStatus {
+			t.Errorf("%s %s (%s) = %d, want %d; body %s", tc.method, tc.path, tc.origin, w.Code, tc.wantStatus, w.Body.String())
+		}
+		if tc.wantStatus == http.StatusOK && !strings.Contains(w.Body.String(), `"balance":"42"`) {
+			t.Errorf("wallet response = %s, want balance from Nano", w.Body.String())
+		}
 	}
 }
 
@@ -74,6 +186,7 @@ func TestNewApplicationUsesEnvConfig(t *testing.T) {
 		t.Fatalf("Failed to create application: %v", err)
 	}
 
+	t.Cleanup(func() { closeApplication(app) })
 	if app.config.Server.Port != 9100 {
 		t.Errorf("Server.Port = %d, want %d", app.config.Server.Port, 9100)
 	}
@@ -102,17 +215,23 @@ func TestNewApplicationFileLogging(t *testing.T) {
 	}
 
 	app.logger.Info("hello from main")
+	app.router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
 
 	if err := app.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
+	}
+	if err := app.db.Connection().DB().Ping(); err == nil {
+		t.Error("SQLite pool still open after application Close")
 	}
 
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
-	if !strings.Contains(string(data), "[INFO] hello from main") {
-		t.Errorf("log file = %q, want it to contain the info record", string(data))
+	for _, entry := range []string{"[INFO] hello from main", `event=http_request method="GET" route="/health" status=200`} {
+		if !strings.Contains(string(data), entry) {
+			t.Errorf("log file = %q, want it to contain %q", string(data), entry)
+		}
 	}
 }
 
@@ -142,33 +261,5 @@ func TestNewApplicationRejectsInvalidLogLevel(t *testing.T) {
 	if err == nil {
 		defer app.Close()
 		t.Fatal("NewApplication() = nil error, want configuration error")
-	}
-}
-
-// TestApplicationRun tests that the application can start and stop.
-// It only verifies construction, because Run blocks until a signal and
-// calls os.Exit on failure.
-func TestApplicationRun(t *testing.T) {
-	setTestEnv(t)
-
-	app, err := NewApplication()
-	if err != nil {
-		t.Fatalf("Failed to create application: %v", err)
-	}
-
-	if app == nil {
-		t.Fatal("Application should not be nil")
-	}
-	if app.config == nil {
-		t.Fatal("Application config should not be nil")
-	}
-	if app.logger == nil {
-		t.Fatal("Application logger should not be nil")
-	}
-	if app.db == nil {
-		t.Fatal("Application db should not be nil")
-	}
-	if app.router == nil {
-		t.Fatal("Application router should not be nil")
 	}
 }

@@ -34,7 +34,7 @@ func TestRequireAuthAttachesUserWithoutSessionSecrets(t *testing.T) {
 	})
 	handler := RequireAuth(store, next)
 	request := httptest.NewRequest(http.MethodGet, "/protected", nil)
-	request.Header.Set("Authorization", "bEaReR "+created.SessionToken)
+	request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: created.SessionToken})
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 
@@ -51,18 +51,18 @@ func TestRequireAuthRejectsMissingAndInvalidSessions(t *testing.T) {
 	}))
 	for _, tc := range []struct {
 		name   string
-		header string
+		cookie *http.Cookie
 	}{
-		{name: "missing", header: ""},
-		{name: "wrong scheme", header: "Basic token"},
-		{name: "empty bearer token", header: "Bearer   "},
-		{name: "unknown token", header: "Bearer invalid-token"},
+		{name: "missing"},
+		{name: "wrong cookie name", cookie: &http.Cookie{Name: "unrelated", Value: "token"}},
+		{name: "empty token", cookie: &http.Cookie{Name: auth.DefaultSessionCookieName}},
+		{name: "unknown token", cookie: &http.Cookie{Name: auth.DefaultSessionCookieName, Value: "invalid-token"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			nextCalled = false
 			request := httptest.NewRequest(http.MethodGet, "/protected", nil)
-			if tc.header != "" {
-				request.Header.Set("Authorization", tc.header)
+			if tc.cookie != nil {
+				request.AddCookie(tc.cookie)
 			}
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, request)
@@ -86,7 +86,7 @@ func TestRequireAuthRejectsExpiredSession(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/protected", nil)
-	request.Header.Set("Authorization", "Bearer "+created.SessionToken)
+	request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: created.SessionToken})
 	RequireAuth(store, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("protected handler called for deleted session")
 	})).ServeHTTP(recorder, request)
@@ -98,49 +98,12 @@ func TestRequireAuthRejectsExpiredSession(t *testing.T) {
 func TestRequireAuthRejectsMissingStore(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/protected", nil)
-	request.Header.Set("Authorization", "Bearer token")
+	request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: "token"})
 	RequireAuth(nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("protected handler called without session store")
 	})).ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
-}
-
-func TestLogoutInvalidatesBearerSession(t *testing.T) {
-	store := auth.NewMemorySessionStore()
-	created, err := store.Create(models.DiscordUser{DiscordID: "discord-123"}, time.Minute)
-	if err != nil {
-		t.Fatalf("Create() error = %v", err)
-	}
-	nextCalled := false
-	handler := Logout(store, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		nextCalled = true
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	request := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
-	request.Header.Set("Authorization", "Bearer "+created.SessionToken)
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, request)
-
-	if recorder.Code != http.StatusNoContent || !nextCalled {
-		t.Errorf("response = (%d, next called %v), want (204, true)", recorder.Code, nextCalled)
-	}
-	if _, ok := store.Get(created.SessionToken); ok {
-		t.Error("session remains valid after logout")
-	}
-}
-
-func TestLogoutWithoutTokenPassesThrough(t *testing.T) {
-	called := false
-	handler := Logout(nil, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		called = true
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/auth/logout", nil))
-	if !called || recorder.Code != http.StatusNoContent {
-		t.Errorf("logout handler called = %v, status = %d; want true, 204", called, recorder.Code)
 	}
 }
 

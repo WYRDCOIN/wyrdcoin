@@ -372,25 +372,17 @@ Apply the middleware to the server handler during Phase 8 wiring. It ignores for
 
 Apply request logging outside the router and rate limiter during Phase 8 wiring so rejected requests are also logged.
 
-### Step 7.3: Add CORS Middleware
-- [ ] Create `middleware/cors.go` with:
-  - CORS configuration
-  - CORS middleware function
-- [ ] Create tests for CORS middleware
+### Step 7.3: CORS Middleware (Skipped)
+The web client and API will share one browser origin (the same scheme, host, and port), so no CORS middleware is needed. The web client should use relative API URLs. If the frontend and backend run on separate ports in development, use a development proxy to keep browser requests same-origin.
 
 ---
 
 ## Phase 8: Integration & Wiring
 
 ### Step 8.1: Update Main.go
-- [ ] Connect all components in `main.go`:
-  - Load config
-  - Initialize logging
-  - Setup database
-  - Initialize blockchain client
-  - Setup routes
-  - Start server
-- [ ] Run full application
+- [x] Connect components in `main.go`: load config and logging, apply SQLite migrations, initialize Nano RPC, and register auth, wallet, and transfer routes with request logging and rate limiting.
+- [x] Start the server and verify clean shutdown. Local smoke test used a fresh SQLite file and the local Nano endpoint (`http://[::1]:45000`); the existing `/health` stub returned `200`, and unauthenticated transfer preparation returned `401`. The Nano node passed the separate read-only RPC check.
+- [x] Verify that an issued session cookie reaches protected wallet routes. The application test obtains a cookie from session refresh, reads a balance from a mock Nano node, and verifies that cross-origin cookie-authenticated writes and bearer-only authentication are rejected.
 
 ### Step 8.2: Create Health Check
 - [ ] Implement GET /health endpoint
@@ -464,7 +456,7 @@ Testing is integrated throughout the implementation from the start:
 Key testing practices:
 - Unit tests for each component
 - Integration tests for database and blockchain layers
-- Middleware tests for rate limiting, logging, and CORS
+- Middleware tests for rate limiting and logging
 - E2E tests for complete user flows
 - Coverage reporting via `make test`
 

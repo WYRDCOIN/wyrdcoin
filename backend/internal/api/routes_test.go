@@ -134,7 +134,7 @@ func TestWalletRoutesRequireAuthAndDispatch(t *testing.T) {
 			}
 
 			request := httptest.NewRequest(http.MethodGet, path, nil)
-			request.Header.Set("Authorization", "Bearer "+user.SessionToken)
+			request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: user.SessionToken})
 			recorder := httptest.NewRecorder()
 			mux.ServeHTTP(recorder, request)
 			if recorder.Code != http.StatusOK {
@@ -158,7 +158,7 @@ func TestWalletHistoryRouteRejectsUnownedAccount(t *testing.T) {
 	}
 	mux := SetupRoutesWithWallet(nil, handlers.NewWalletHandler(routeWalletOperations{}), sessions, routeWalletUsers{})
 	request := httptest.NewRequest(http.MethodGet, "/wallet/nano_other/history", nil)
-	request.Header.Set("Authorization", "Bearer "+user.SessionToken)
+	request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: user.SessionToken})
 	recorder := httptest.NewRecorder()
 	mux.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotFound {
@@ -183,7 +183,7 @@ func TestTransferRoutesRequireAuthAndDispatch(t *testing.T) {
 			t.Errorf("%s unauthenticated status = %d, want 401", tc.path, unauthorized.Code)
 		}
 		request := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
-		request.Header.Set("Authorization", "Bearer "+user.SessionToken)
+		request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: user.SessionToken})
 		recorder := httptest.NewRecorder()
 		mux.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK {

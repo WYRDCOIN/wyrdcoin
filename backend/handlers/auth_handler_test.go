@@ -147,7 +147,7 @@ func TestAuthHandlerLogoutAndRefresh(t *testing.T) {
 	}
 
 	refreshRequest := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
-	refreshRequest.Header.Set("Authorization", "Bearer "+original.SessionToken)
+	refreshRequest.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: original.SessionToken})
 	refreshRecorder := httptest.NewRecorder()
 	handler.Refresh(refreshRecorder, refreshRequest)
 	if refreshRecorder.Code != http.StatusOK {

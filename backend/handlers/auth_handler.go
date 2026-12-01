@@ -34,7 +34,7 @@ type AuthHandler struct {
 
 // NewAuthHandler creates an auth handler with the default application session lifetime.
 func NewAuthHandler(oauthService auth.OAuthLoginService, sessions auth.SessionStore, users ...auth.DiscordUserResolver) *AuthHandler {
-	handler := &AuthHandler{OAuth: oauthService, Sessions: sessions, SessionTTL: defaultSessionTTL, StateTTL: 10 * time.Minute, StateCookieName: oauthStateCookie, SessionCookieName: "wyrdcoin_session"}
+	handler := &AuthHandler{OAuth: oauthService, Sessions: sessions, SessionTTL: defaultSessionTTL, StateTTL: 10 * time.Minute, StateCookieName: oauthStateCookie, SessionCookieName: auth.DefaultSessionCookieName}
 	if len(users) == 1 {
 		handler.Users = users[0]
 	}
@@ -123,7 +123,11 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		h.WriteError(w, fmt.Errorf("auth session store is not initialized"))
 		return
 	}
-	token := h.requestSessionToken(r)
+	token, err := auth.RequestSessionToken(r, h.sessionCookieName())
+	if err != nil {
+		h.WriteError(w, err)
+		return
+	}
 	if token == "" || !auth.Logout(h.Sessions, token) {
 		h.WriteError(w, apperrors.New("authenticated session is required", http.StatusUnauthorized))
 		return
@@ -144,7 +148,11 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		h.WriteError(w, fmt.Errorf("auth session store is not initialized"))
 		return
 	}
-	token := h.requestSessionToken(r)
+	token, err := auth.RequestSessionToken(r, h.sessionCookieName())
+	if err != nil {
+		h.WriteError(w, err)
+		return
+	}
 	user, ok := h.Sessions.Get(token)
 	if !ok {
 		h.WriteError(w, apperrors.New("authenticated session is required", http.StatusUnauthorized))
@@ -154,7 +162,7 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		h.WriteError(w, apperrors.New("authenticated session is no longer valid", http.StatusUnauthorized))
 		return
 	}
-	user, err := h.Sessions.Create(user, h.sessionTTL())
+	user, err = h.Sessions.Create(user, h.sessionTTL())
 	if err != nil {
 		http.SetCookie(w, expiredCookie(h.sessionCookieName(), "/", h.SecureCookie))
 		h.WriteError(w, err)
@@ -183,7 +191,7 @@ func (h *AuthHandler) sessionCookieName() string {
 	if h != nil && h.SessionCookieName != "" {
 		return h.SessionCookieName
 	}
-	return "wyrdcoin_session"
+	return auth.DefaultSessionCookieName
 }
 
 func (h *AuthHandler) sessionTTL() time.Duration {
@@ -215,7 +223,11 @@ func (h *AuthHandler) SessionUser(w http.ResponseWriter, r *http.Request) {
 		h.WriteError(w, fmt.Errorf("auth session store is not initialized"))
 		return
 	}
-	token := h.requestSessionToken(r)
+	token, err := auth.RequestSessionToken(r, h.sessionCookieName())
+	if err != nil {
+		h.WriteError(w, err)
+		return
+	}
 	user, ok := h.Sessions.Get(token)
 	if !ok {
 		h.WriteError(w, apperrors.New("authenticated session is required", http.StatusUnauthorized))
@@ -232,21 +244,6 @@ type publicDiscordUser struct {
 
 func publicUser(user models.DiscordUser) publicDiscordUser {
 	return publicDiscordUser{DiscordID: user.DiscordID, Username: user.Username, Verified: user.Verified}
-}
-
-func (h *AuthHandler) requestSessionToken(r *http.Request) string {
-	if r == nil {
-		return ""
-	}
-	value := strings.TrimSpace(r.Header.Get("Authorization"))
-	if len(value) >= len("Bearer ") && strings.EqualFold(value[:len("Bearer ")], "Bearer ") {
-		return strings.TrimSpace(value[len("Bearer "):])
-	}
-	cookie, err := r.Cookie(h.sessionCookieName())
-	if err == nil {
-		return strings.TrimSpace(cookie.Value)
-	}
-	return ""
 }
 
 func expiredCookie(name, path string, secure bool) *http.Cookie {

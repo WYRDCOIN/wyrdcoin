@@ -70,7 +70,7 @@ func TestWalletHandlerEndpoints(t *testing.T) {
 		if endpoint == "history" {
 			request.SetPathValue("accountId", "nano_test")
 		}
-		request.Header.Set("Authorization", "Bearer "+token)
+		request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: token})
 		recorder := httptest.NewRecorder()
 		withWalletIdentity(store, http.HandlerFunc(handlerForEndpoint(handler, endpoint))).ServeHTTP(recorder, request)
 		return recorder
@@ -142,7 +142,7 @@ func TestWalletHandlerHistorySkipsInclusiveCursorBlock(t *testing.T) {
 	token := createTestSession(t, store, discordUser)
 	request := httptest.NewRequest(http.MethodGet, "/wallet/nano_test/history?next=cursor-block", nil)
 	request.SetPathValue("accountId", "nano_test")
-	request.Header.Set("Authorization", "Bearer "+token)
+	request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: token})
 	recorder := httptest.NewRecorder()
 	withWalletIdentity(store, http.HandlerFunc(handler.History)).ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -179,7 +179,7 @@ func TestWalletHandlerHistoryPaginationValidation(t *testing.T) {
 		t.Run(count, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodGet, "/wallet/nano_test/history?count="+url.QueryEscape(count), nil)
 			request.SetPathValue("accountId", "nano_test")
-			request.Header.Set("Authorization", "Bearer "+token)
+			request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: token})
 			recorder := httptest.NewRecorder()
 			wrapped.ServeHTTP(recorder, request)
 			if recorder.Code != http.StatusBadRequest {
@@ -190,7 +190,7 @@ func TestWalletHandlerHistoryPaginationValidation(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodGet, "/wallet/nano_test/history", nil)
 	request.SetPathValue("accountId", "nano_test")
-	request.Header.Set("Authorization", "Bearer "+token)
+	request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: token})
 	recorder := httptest.NewRecorder()
 	wrapped.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK || wallet.count != defaultWalletHistoryCount {
@@ -239,7 +239,7 @@ func TestWalletHandlerMethodsAuthAndErrors(t *testing.T) {
 			if endpoint.name == "history" {
 				request.SetPathValue("accountId", "nano_test")
 			}
-			request.Header.Set("Authorization", "Bearer "+token)
+			request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: token})
 			recorder := httptest.NewRecorder()
 			withWalletIdentity(store, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				endpoint.h(w, r)
@@ -258,7 +258,7 @@ func TestWalletHandlerRequiresPersistentUserContextAndService(t *testing.T) {
 	handler := NewWalletHandler(&walletHandlerWallet{})
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/wallet", nil)
-	request.Header.Set("Authorization", "Bearer "+token)
+	request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: token})
 	middleware.RequireAuth(store, http.HandlerFunc(handler.Overview)).ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusUnauthorized {
 		t.Errorf("missing application user context status = %d, want 401", recorder.Code)

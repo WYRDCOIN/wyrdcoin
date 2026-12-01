@@ -67,7 +67,9 @@ func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *
 	}
 
 	var login, callback, logout, refresh, sessionUser http.HandlerFunc
+	var sessionCookieName string
 	if authHandler != nil {
+		sessionCookieName = authHandler.SessionCookieName
 		login = authHandler.Login
 		callback = authHandler.Register
 		logout = authHandler.Logout
@@ -98,7 +100,7 @@ func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *
 			if resolve != nil {
 				protected = resolve(protected)
 			}
-			protected = middleware.RequireAuth(sessions, protected)
+			protected = middleware.RequireAuthWithCookie(sessions, sessionCookieName, protected)
 			protected.ServeHTTP(w, r)
 		}, http.MethodGet)
 	}
@@ -151,7 +153,7 @@ func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *
 		}
 		var protected http.Handler = transfer
 		protected = resolveWalletUser(protected)
-		protected = middleware.RequireAuth(sessions, protected)
+		protected = middleware.RequireAuthWithCookie(sessions, sessionCookieName, protected)
 		protected.ServeHTTP(w, r)
 	}
 	mux.HandleFunc("/wallet/{accountId}/transfer/prepare", func(w http.ResponseWriter, r *http.Request) {
@@ -166,7 +168,7 @@ func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *
 		}
 		var protected http.Handler = prepareTransfer
 		protected = resolveWalletUser(protected)
-		protected = middleware.RequireAuth(sessions, protected)
+		protected = middleware.RequireAuthWithCookie(sessions, sessionCookieName, protected)
 		protected.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("/wallet/{accountId}/transfer", registerTransfer)

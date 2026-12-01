@@ -1,13 +1,18 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/wyrdcoin/backend/handlers"
 	"github.com/wyrdcoin/backend/internal/api"
@@ -15,18 +20,19 @@ import (
 	"github.com/wyrdcoin/backend/internal/blockchain"
 	"github.com/wyrdcoin/backend/internal/config"
 	"github.com/wyrdcoin/backend/internal/db"
-	"github.com/wyrdcoin/backend/internal/db/repositories"
 	apperrors "github.com/wyrdcoin/backend/internal/errors"
 	"github.com/wyrdcoin/backend/internal/logging"
 	"github.com/wyrdcoin/backend/internal/services"
+	"github.com/wyrdcoin/backend/middleware"
 )
 
-// Application struct to hold dependencies
+// Application holds the server dependencies and owns their lifecycle.
 type Application struct {
 	config *config.Config
 	logger *logging.Logger
-	db     *db.Connection
-	router *http.ServeMux
+	db     *db.Service
+	nano   *blockchain.Service
+	router http.Handler
 }
 
 // newLogger builds the application logger from configuration, honouring the
@@ -58,77 +64,58 @@ func NewApplication() (*Application, error) {
 		return nil, apperrors.Wrap("failed to initialize logger", http.StatusInternalServerError, err)
 	}
 
-	// Any failure after this point must still release the log file.
-	success := false
+	app := &Application{config: cfg, logger: logger}
 	defer func() {
-		if !success {
-			if closeErr := logger.Close(); closeErr != nil {
-				logger.Warn("failed to close logger: %v", closeErr)
-			}
+		if app.router == nil {
+			closeApplication(app)
 		}
 	}()
 
 	logger.Debug("configuration loaded: env=%s server=%s:%d log_level=%s",
 		cfg.App.Environment, cfg.Server.Host, cfg.Server.Port, cfg.Logging.Level)
 
-	// Initialize database connection
-	dbConn, err := db.Connect(db.DatabaseConfig{DSN: cfg.Database.DSN})
+	app.db, err = db.NewService(db.DatabaseConfig{DSN: cfg.Database.DSN})
 	if err != nil {
-		return nil, apperrors.Wrap("failed to connect to database", http.StatusServiceUnavailable, err)
+		return nil, apperrors.Wrap("failed to initialize database", http.StatusServiceUnavailable, err)
 	}
-
-	success = true
-
-	// Initialize API router
-	userRepository, err := repositories.NewUserRepository(dbConn.DB())
+	app.nano, err = blockchain.NewService(cfg.Nano.RPCURL)
 	if err != nil {
-		_ = dbConn.Close()
-		return nil, apperrors.Wrap("failed to initialize user repository", http.StatusInternalServerError, err)
-	}
-	nanoClient, err := blockchain.NewClient(cfg.Nano.RPCURL)
-	if err != nil {
-		_ = dbConn.Close()
 		return nil, apperrors.Wrap("failed to initialize Nano RPC client", http.StatusInternalServerError, err)
 	}
-	userService, err := services.NewUserService(userRepository)
+	users, transactions, nano := app.db.Users(), app.db.Transactions(), app.nano.Client()
+	userService, err := services.NewUserService(users)
 	if err != nil {
-		_ = dbConn.Close()
 		return nil, apperrors.Wrap("failed to initialize user service", http.StatusInternalServerError, err)
 	}
-	transactionRepository, err := repositories.NewTransactionRepository(dbConn.DB())
+	walletService, err := services.NewWalletService(users, transactions, nano)
 	if err != nil {
-		_ = dbConn.Close()
-		return nil, apperrors.Wrap("failed to initialize transaction repository", http.StatusInternalServerError, err)
-	}
-	walletService, err := services.NewWalletService(userRepository, transactionRepository, nanoClient)
-	if err != nil {
-		_ = dbConn.Close()
 		return nil, apperrors.Wrap("failed to initialize wallet service", http.StatusInternalServerError, err)
 	}
-	walletHandler := handlers.NewWalletHandler(walletService)
+	transferService, err := services.NewTransferService(users, transactions, nano)
+	if err != nil {
+		return nil, apperrors.Wrap("failed to initialize transfer service", http.StatusInternalServerError, err)
+	}
+	sessions, err := auth.NewSQLiteSessionStore(app.db.Connection().DB())
+	if err != nil {
+		return nil, apperrors.Wrap("failed to initialize auth sessions", http.StatusInternalServerError, err)
+	}
 	var authHandler *handlers.AuthHandler
-	var sessionStore auth.SessionStore
 	if cfg.Discord.ClientID != "" {
 		oauthService, err := auth.NewOAuthService(*cfg)
 		if err != nil {
-			_ = dbConn.Close()
 			return nil, apperrors.Wrap("failed to initialize Discord OAuth", http.StatusInternalServerError, err)
 		}
-		sessionStore, err = auth.NewSQLiteSessionStore(dbConn.DB())
-		if err != nil {
-			_ = dbConn.Close()
-			return nil, apperrors.Wrap("failed to initialize auth sessions", http.StatusInternalServerError, err)
-		}
-		authHandler = handlers.NewAuthHandler(oauthService, sessionStore, userService)
+		authHandler = handlers.NewAuthHandler(oauthService, sessions, userService)
+		authHandler.SecureCookie = strings.HasPrefix(cfg.Discord.RedirectURI, "https://")
 	}
-	router := api.SetupRoutesWithWallet(authHandler, walletHandler, sessionStore, userRepository)
-
-	return &Application{
-		config: cfg,
-		logger: logger,
-		db:     dbConn,
-		router: router,
-	}, nil
+	mux := api.SetupRoutesWithTransfers(authHandler, handlers.NewWalletHandler(walletService),
+		handlers.NewTransferHandler(transferService), sessions, users)
+	limiter, err := middleware.NewRateLimiter(60, time.Second, 4096)
+	if err != nil {
+		return nil, apperrors.Wrap("failed to initialize rate limiter", http.StatusInternalServerError, err)
+	}
+	app.router = middleware.LogRequests(logger, limiter.Wrap(mux))
+	return app, nil
 }
 
 // Close releases the resources held by the application.
@@ -137,69 +124,56 @@ func (app *Application) Close() error {
 		return nil
 	}
 
-	return app.logger.Close()
+	return errors.Join(app.nano.Close(), app.db.Close(), app.logger.Close())
 }
 
-// Run starts the HTTP server
+// Run starts the HTTP server and drains active requests on shutdown.
 func (app *Application) Run() error {
-	app.logger.Info("Starting WYRDCOIN server...")
-	app.logger.Infof("Server configuration: %s:%d", app.config.Server.Host, app.config.Server.Port)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	// Combine address and port
-	addr := fmt.Sprintf("%s:%d", app.config.Server.Host, app.config.Server.Port)
-
-	app.logger.Infof("Server listening on %s", addr)
-
-	// Create HTTP server
-	server := &http.Server{
-		Addr:    addr,
-		Handler: app.router,
+	addr := net.JoinHostPort(app.config.Server.Host, strconv.Itoa(app.config.Server.Port))
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return apperrors.Wrap("server failed to listen", http.StatusServiceUnavailable, err)
 	}
-
-	// Graceful shutdown setup
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-
-	// Start server in goroutine
+	server := &http.Server{Handler: app.router, ReadHeaderTimeout: 5 * time.Second}
+	app.logger.Info("Server listening on %s", listener.Addr())
 	serveErr := make(chan error, 1)
-	go func() {
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr <- err
-			return
-		}
-		serveErr <- nil
-	}()
+	go func() { serveErr <- server.Serve(listener) }()
 
-	// Wait for an interrupt signal or a server failure
 	select {
 	case err := <-serveErr:
-		if err != nil {
-			app.logger.Error("Server stopped: %v", err)
+		if !errors.Is(err, http.ErrServerClosed) {
 			return apperrors.Wrap("server failed", http.StatusServiceUnavailable, err)
 		}
-	case sig := <-quit:
-		app.logger.Info("Received signal %s, shutting down server...", sig)
+	case <-ctx.Done():
+		stop() // restore default behavior for a second signal
+		app.logger.Info("Shutting down server...")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			return apperrors.Wrap("server shutdown failed", http.StatusServiceUnavailable, errors.Join(err, server.Close()))
+		}
 	}
-
-	app.logger.Info("Shutting down server...")
-
-	// Server shutdown logic could be added here (see step 8.1)
 	return nil
 }
 
-func main() {
-	// Create application
+func main() { os.Exit(run()) }
+
+func run() int {
 	app, err := NewApplication()
 	if err != nil {
-		log.Fatalf("Failed to initialize application: %v", err)
+		log.Printf("Failed to initialize application: %v", err)
+		return 1
 	}
 	defer closeApplication(app)
 
-	// Run application
 	if err := app.Run(); err != nil {
-		app.logger.Error("Application failed: %v", err)
-		os.Exit(1)
+		app.logger.Error("Application failed: %v (cause: %v)", err, errors.Unwrap(err))
+		return 1
 	}
+	return 0
 }
 
 // closeApplication releases resources and reports any failure it could not
