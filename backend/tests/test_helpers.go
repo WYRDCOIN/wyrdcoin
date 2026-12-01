@@ -143,35 +143,3 @@ func CreateTestResponse(t *testing.T, status int, body interface{}) *httptest.Re
 
 	return rec
 }
-
-// AssertEqual asserts two values are equal
-func AssertEqual(t *testing.T, expected, actual interface{}, msg string) {
-	t.Helper()
-	if fmt.Sprintf("%v", expected) != fmt.Sprintf("%v", actual) {
-		t.Errorf("%s: expected %v, got %v", msg, expected, actual)
-	}
-}
-
-// AssertNil asserts a value is nil
-func AssertNil(t *testing.T, value interface{}, msg string) {
-	t.Helper()
-	if value != nil {
-		t.Errorf("%s: expected nil, got %v", msg, value)
-	}
-}
-
-// AssertNotNil asserts a value is not nil
-func AssertNotNil(t *testing.T, value interface{}, msg string) {
-	t.Helper()
-	if value == nil {
-		t.Errorf("%s: expected non-nil, got nil", msg)
-	}
-}
-
-// AssertContains asserts a string contains a substring
-func AssertContains(t *testing.T, s, substr string, msg string) {
-	t.Helper()
-	if !bytes.Contains([]byte(s), []byte(substr)) {
-		t.Errorf("%s: expected substring %s not found in %s", msg, substr, s)
-	}
-}

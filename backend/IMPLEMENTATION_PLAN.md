@@ -56,13 +56,13 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Run with `go run main.go` (should fail gracefully with errors)
 
 ### Step 0.5: Create Configuration Management
-- [ ] Create `internal/config/config.go` with:
+- [x] Create `internal/config/config.go` with:
   - Config struct with all necessary fields (database, nano RPC, discord, server)
   - Config loading from file (ENV) or environment variables
   - Config validation
   - Default values
-- [ ] Create `.env.example` with sample configuration
-- [ ] Add test for config loading
+- [x] Create `.env.example` with sample configuration
+- [x] Add test for config loading
 
 ### Step 0.6: Set Up Logging
 - [ ] Create `internal/logging/logger.go` with:

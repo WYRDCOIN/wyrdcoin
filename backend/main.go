@@ -16,22 +16,22 @@ import (
 
 // Application struct to hold dependencies
 type Application struct {
-	config     *config.Config
-	logger     *logging.Logger
-	db         *db.Connection
-	router     *http.ServeMux
+	config *config.Config
+	logger *logging.Logger
+	db     *db.Connection
+	router *http.ServeMux
 }
 
 // NewApplication initializes the application with dependencies
 func NewApplication() (*Application, error) {
 	// Load configuration
-	cfg, err := config.Load()
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		return nil, fmt.Errorf("failed to load configuration: %w", err)
 	}
 
 	// Initialize logger
-	logger, err := logging.NewLogger(cfg.LogLevel)
+	logger, err := logging.NewLogger(cfg.Logging.Level)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize logger: %w", err)
 	}
@@ -46,20 +46,20 @@ func NewApplication() (*Application, error) {
 	router := api.SetupRoutes(dbConn, logger)
 
 	return &Application{
-		config:  cfg,
-		logger:  logger,
-		db:      dbConn,
-		router:  router,
+		config: cfg,
+		logger: logger,
+		db:     dbConn,
+		router: router,
 	}, nil
 }
 
 // Run starts the HTTP server
 func (app *Application) Run() error {
 	app.logger.Info("Starting WYRDCOIN server...")
-	app.logger.Infof("Server configuration: %s:%d", app.config.Server.Addr, app.config.Server.Port)
+	app.logger.Infof("Server configuration: %s:%d", app.config.Server.Host, app.config.Server.Port)
 
 	// Combine address and port
-	addr := fmt.Sprintf("%s:%d", app.config.Server.Addr, app.config.Server.Port)
+	addr := fmt.Sprintf("%s:%d", app.config.Server.Host, app.config.Server.Port)
 
 	app.logger.Info("Server listening on " + addr)
 
