@@ -1,6 +1,6 @@
 import {apiRequest, sessionEvents} from './api.mjs';
 import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollment-client.mjs';
-import {loadHistory} from './history.mjs';
+import {createHistoryView} from './history.mjs';
 import {setupPassphraseValidation} from './passphrase-validation.mjs';
 import {setupPassphraseVisibility} from './passphrase-visibility.mjs';
 
@@ -15,14 +15,20 @@ const validatePassphrases = form ? setupPassphraseValidation(form) : null;
 const overview = document.querySelector('#wallet-overview');
 const historyLink = document.querySelector('#history-link');
 const historyStatus = document.querySelector('#history-status');
-const historyEntries = document.querySelector('#history-entries');
+const historyMore = document.querySelector('#history-more');
+const historyView = historyStatus ? createHistoryView({
+  status: historyStatus,
+  list: document.querySelector('#history-entries'),
+  more: historyMore,
+}) : null;
+historyMore?.addEventListener('click', historyView.loadOlder);
 let sessionCheck, enrolling;
 
 function clearWallet() {
   wallet.hidden = true;
   if (setup) setup.hidden = true;
   if (overview) overview.hidden = true;
-  if (historyEntries) historyEntries.hidden = true;
+  historyView?.reset();
   if (historyLink) {
     historyLink.hidden = true;
     historyLink.href = '/history.html';
@@ -71,12 +77,7 @@ async function checkSession(setupMessage = '') {
     }
     if (historyStatus) {
       status.textContent = '';
-      await loadHistory({
-        search: window.location.search,
-        status: historyStatus,
-        list: historyEntries,
-        signal,
-      });
+      await historyView.load(window.location.search, signal);
     } else {
       const data = await apiRequest('/wallet', {signal});
       signal.throwIfAborted();

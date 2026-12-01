@@ -59,7 +59,7 @@
   - Include a link back to the dashboard.
   - **Verify:** Populated and empty histories render. Missing or unowned accounts show an actionable message. Returned values render as text, not HTML.
 
-- [ ] **7. Add history pagination.**
+- [x] **7. Add history pagination.**
   - Add a “Load older transactions” button. Send the exact `next` cursor for the same account.
   - Append entries in order. Disable the button during loading and hide it when there is no next page.
   - On failure, keep the existing entries and cursor so the user can retry.

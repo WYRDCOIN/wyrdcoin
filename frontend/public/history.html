@@ -21,8 +21,9 @@
 
     <div id="wallet-content" hidden>
       <button id="sign-out" type="button">Sign out</button>
-      <p id="history-status" role="status" data-wallet-data></p>
-      <ol id="history-entries" class="history-entries" aria-label="Transactions" data-wallet-data hidden></ol>
+      <ol id="history-entries" class="history-entries" aria-label="Transactions" hidden></ol>
+      <p id="history-status" role="status"></p>
+      <button id="history-more" type="button" aria-controls="history-entries" aria-describedby="history-status" hidden>Load older transactions</button>
     </div>
   </main>
 </body>
