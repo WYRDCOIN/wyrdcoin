@@ -252,12 +252,12 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 - [x] Use Discord OAuth tokens only during login profile lookup; do not persist or refresh them
 
 ### Step 3.5: Implement Auth Middleware
-- [ ] Create `middleware/auth.go` with:
+- [x] Create `middleware/auth.go` with:
   - Session token validation middleware (extract and validate session from request)
   - Authorization checks using session context
   - Request context binding with user data
   - Logout/session invalidation support
-- [ ] Create tests for auth middleware
+- [x] Create tests for auth middleware
 
 ---
 
