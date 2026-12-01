@@ -271,12 +271,12 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 - [x] Create test for base handler responses
 
 ### Step 4.2: Implement Auth Handler
-- [ ] Create `handlers/auth_handler.go` with:
+- [x] Create `handlers/auth_handler.go` with:
   - Login endpoint handler
   - Register endpoint handler
   - Logout endpoint handler
-  - Refresh token handler
-- [ ] Create tests for auth handlers
+  - Refresh token handler (renews WYRDCOIN sessions only; Discord OAuth tokens are not persisted/refreshed)
+- [x] Create tests for auth handlers
 
 ### Step 4.3: Create Auth Routes
 - [ ] Create `internal/api/routes.go` with:

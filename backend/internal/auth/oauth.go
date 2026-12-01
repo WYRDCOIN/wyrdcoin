@@ -132,6 +132,13 @@ func (s *OAuthService) CompleteLogin(ctx context.Context, code string) (models.D
 	return user, token, nil
 }
 
+// SetUserURLForTesting replaces the profile endpoint for controlled integration tests.
+func (s *OAuthService) SetUserURLForTesting(userURL string) {
+	if s != nil && strings.TrimSpace(userURL) != "" {
+		s.userURL = userURL
+	}
+}
+
 func (s *OAuthService) validate() error {
 	if s == nil || s.config == nil || s.httpClient == nil {
 		return fmt.Errorf("OAuth service is not initialized")

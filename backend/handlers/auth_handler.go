@@ -1,0 +1,233 @@
+package handlers
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/wrydcoin/backend/internal/auth"
+	apperrors "github.com/wrydcoin/backend/internal/errors"
+	"github.com/wrydcoin/backend/internal/models"
+)
+
+const (
+	defaultSessionTTL = 24 * time.Hour
+	oauthStateCookie  = "wyrdcoin_oauth_state"
+)
+
+type oauthLoginService interface {
+	AuthorizationURL(state string) (string, error)
+	Login(ctx context.Context, store auth.SessionStore, code string, ttl time.Duration) (models.DiscordUser, error)
+}
+
+// AuthHandler handles Discord OAuth login and WYRDCOIN session lifecycle.
+type AuthHandler struct {
+	BaseHandler
+	OAuth             oauthLoginService
+	Sessions          auth.SessionStore
+	SessionTTL        time.Duration
+	StateTTL          time.Duration
+	SecureCookie      bool
+	StateCookieName   string
+	SessionCookieName string
+}
+
+// NewAuthHandler creates an auth handler with the default application session lifetime.
+func NewAuthHandler(oauthService oauthLoginService, sessions auth.SessionStore) *AuthHandler {
+	return &AuthHandler{OAuth: oauthService, Sessions: sessions, SessionTTL: defaultSessionTTL, StateTTL: 10 * time.Minute, StateCookieName: oauthStateCookie, SessionCookieName: "wyrdcoin_session"}
+}
+
+// Login starts the Discord OAuth flow. The state is random, short-lived, bound
+// to this browser by an HttpOnly cookie, and consumed by the callback.
+func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		h.WriteError(w, apperrors.New("method not allowed", http.StatusMethodNotAllowed))
+		return
+	}
+	if !h.valid(w) {
+		return
+	}
+	stateBytes := make([]byte, 32)
+	if _, err := rand.Read(stateBytes); err != nil {
+		h.WriteError(w, err)
+		return
+	}
+	state := base64.RawURLEncoding.EncodeToString(stateBytes)
+	authorizationURL, err := h.OAuth.AuthorizationURL(state)
+	if err != nil {
+		h.WriteError(w, err)
+		return
+	}
+	ttl := h.StateTTL
+	if ttl <= 0 {
+		ttl = 10 * time.Minute
+	}
+	http.SetCookie(w, &http.Cookie{Name: h.stateCookieName(), Value: state, Path: "/auth/callback", MaxAge: int(ttl.Seconds()), Expires: time.Now().Add(ttl), HttpOnly: true, Secure: h.SecureCookie, SameSite: http.SameSiteLaxMode})
+	http.Redirect(w, r, authorizationURL, http.StatusTemporaryRedirect)
+}
+
+// Register completes the Discord OAuth callback, verifies its state cookie,
+// and creates an application session. Registration and login share this flow.
+func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		h.WriteError(w, apperrors.New("method not allowed", http.StatusMethodNotAllowed))
+		return
+	}
+	if !h.valid(w) {
+		return
+	}
+	cookie, err := r.Cookie(h.stateCookieName())
+	if err != nil || strings.TrimSpace(cookie.Value) == "" {
+		h.WriteError(w, apperrors.New("OAuth state is missing or expired", http.StatusBadRequest))
+		return
+	}
+	state := strings.TrimSpace(r.URL.Query().Get("state"))
+	if state == "" || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(state)) != 1 {
+		http.SetCookie(w, expiredCookie(h.stateCookieName(), "/auth/callback", h.SecureCookie))
+		h.WriteError(w, apperrors.New("OAuth state is invalid", http.StatusBadRequest))
+		return
+	}
+	http.SetCookie(w, expiredCookie(h.stateCookieName(), "/auth/callback", h.SecureCookie))
+	if providerErr := r.URL.Query().Get("error"); providerErr != "" {
+		h.WriteError(w, apperrors.New("Discord authorization was denied", http.StatusUnauthorized))
+		return
+	}
+	code := r.URL.Query().Get("code")
+	if strings.TrimSpace(code) == "" {
+		h.WriteError(w, apperrors.New("OAuth authorization code is required", http.StatusBadRequest))
+		return
+	}
+	user, err := h.OAuth.Login(r.Context(), h.Sessions, code, h.sessionTTL())
+	if err != nil {
+		h.WriteError(w, err)
+		return
+	}
+	h.setSessionCookie(w, user)
+	h.WriteJSON(w, http.StatusOK, authResponse{User: publicUser(user), ExpiresAt: user.TokenExpiry})
+}
+
+// Logout invalidates the presented application session and clears its cookie.
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		h.WriteError(w, apperrors.New("method not allowed", http.StatusMethodNotAllowed))
+		return
+	}
+	if h == nil || h.Sessions == nil {
+		h.WriteError(w, fmt.Errorf("auth session store is not initialized"))
+		return
+	}
+	token := h.requestSessionToken(r)
+	if token == "" || !auth.Logout(h.Sessions, token) {
+		h.WriteError(w, apperrors.New("authenticated session is required", http.StatusUnauthorized))
+		return
+	}
+	http.SetCookie(w, expiredCookie(h.sessionCookieName(), "/", h.SecureCookie))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Refresh renews the current WYRDCOIN session without contacting Discord or
+// persisting any Discord OAuth credentials.
+func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		h.WriteError(w, apperrors.New("method not allowed", http.StatusMethodNotAllowed))
+		return
+	}
+	if h == nil || h.Sessions == nil {
+		h.WriteError(w, fmt.Errorf("auth session store is not initialized"))
+		return
+	}
+	token := h.requestSessionToken(r)
+	user, ok := h.Sessions.Get(token)
+	if !ok {
+		h.WriteError(w, apperrors.New("authenticated session is required", http.StatusUnauthorized))
+		return
+	}
+	if !h.Sessions.Delete(token) {
+		h.WriteError(w, apperrors.New("authenticated session is no longer valid", http.StatusUnauthorized))
+		return
+	}
+	user, err := h.Sessions.Create(user, h.sessionTTL())
+	if err != nil {
+		http.SetCookie(w, expiredCookie(h.sessionCookieName(), "/", h.SecureCookie))
+		h.WriteError(w, err)
+		return
+	}
+	h.setSessionCookie(w, user)
+	h.WriteJSON(w, http.StatusOK, authResponse{User: publicUser(user), ExpiresAt: user.TokenExpiry})
+}
+
+func (h *AuthHandler) valid(w http.ResponseWriter) bool {
+	if h == nil || h.OAuth == nil || h.Sessions == nil {
+		(BaseHandler{}).WriteError(w, fmt.Errorf("auth handler is not initialized"))
+		return false
+	}
+	return true
+}
+
+func (h *AuthHandler) stateCookieName() string {
+	if h != nil && h.StateCookieName != "" {
+		return h.StateCookieName
+	}
+	return oauthStateCookie
+}
+
+func (h *AuthHandler) sessionCookieName() string {
+	if h != nil && h.SessionCookieName != "" {
+		return h.SessionCookieName
+	}
+	return "wyrdcoin_session"
+}
+
+func (h *AuthHandler) sessionTTL() time.Duration {
+	if h.SessionTTL <= 0 {
+		return defaultSessionTTL
+	}
+	return h.SessionTTL
+}
+
+func (h *AuthHandler) setSessionCookie(w http.ResponseWriter, user models.DiscordUser) {
+	http.SetCookie(w, &http.Cookie{Name: h.sessionCookieName(), Value: user.SessionToken, Path: "/", Expires: user.TokenExpiry, MaxAge: int(time.Until(user.TokenExpiry).Seconds()), HttpOnly: true, Secure: h.SecureCookie, SameSite: http.SameSiteLaxMode})
+}
+
+type authResponse struct {
+	User      publicDiscordUser `json:"user"`
+	ExpiresAt time.Time         `json:"expires_at"`
+}
+
+type publicDiscordUser struct {
+	DiscordID string `json:"discord_id"`
+	Username  string `json:"username"`
+	Verified  bool   `json:"verified"`
+}
+
+func publicUser(user models.DiscordUser) publicDiscordUser {
+	return publicDiscordUser{DiscordID: user.DiscordID, Username: user.Username, Verified: user.Verified}
+}
+
+func (h *AuthHandler) requestSessionToken(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	value := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(value) >= len("Bearer ") && strings.EqualFold(value[:len("Bearer ")], "Bearer ") {
+		return strings.TrimSpace(value[len("Bearer "):])
+	}
+	cookie, err := r.Cookie(h.sessionCookieName())
+	if err == nil {
+		return strings.TrimSpace(cookie.Value)
+	}
+	return ""
+}
+
+func expiredCookie(name, path string, secure bool) *http.Cookie {
+	return &http.Cookie{Name: name, Value: "", Path: path, MaxAge: -1, Expires: time.Unix(1, 0), HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode}
+}

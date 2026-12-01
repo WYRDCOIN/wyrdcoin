@@ -3,50 +3,61 @@ package api
 import (
 	"net/http"
 
-	"github.com/wrydcoin/backend/internal/logging"
+	"github.com/wrydcoin/backend/handlers"
 	"github.com/wrydcoin/backend/internal/db"
+	"github.com/wrydcoin/backend/internal/logging"
 )
 
-// SetupRoutes sets up the HTTP routes
-func SetupRoutes(dbConn *db.Connection, logger *logging.Logger) *http.ServeMux {
+// SetupRoutes sets up the HTTP routes.
+func SetupRoutes(_ *db.Connection, _ *logging.Logger) *http.ServeMux {
+	return SetupRoutesWithAuth(nil)
+}
+
+// SetupRoutesWithAuth registers routes using the supplied auth handler. Passing
+// nil leaves auth endpoints unavailable rather than exposing unconfigured flows.
+func SetupRoutesWithAuth(authHandler *handlers.AuthHandler) *http.ServeMux {
 	mux := http.NewServeMux()
-
-	// Health check endpoint
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
+		_, _ = w.Write([]byte("OK"))
 	})
 
-	// Placeholder routes - to be implemented in later steps
-	mux.HandleFunc("/auth/login", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte("Not implemented"))
-	})
+	register := func(pattern string, handler http.HandlerFunc, method string) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != method {
+				w.Header().Set("Allow", method)
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if handler == nil {
+				http.Error(w, "not configured", http.StatusServiceUnavailable)
+				return
+			}
+			handler(w, r)
+		})
+	}
 
-	mux.HandleFunc("/auth/register", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte("Not implemented"))
-	})
+	var login, callback, logout, refresh http.HandlerFunc
+	if authHandler != nil {
+		login = authHandler.Login
+		callback = authHandler.Register
+		logout = authHandler.Logout
+		refresh = authHandler.Refresh
+	}
+	register("/auth/login", login, http.MethodGet)
+	register("/auth/register", callback, http.MethodGet)
+	register("/auth/logout", logout, http.MethodPost)
+	register("/auth/refresh", refresh, http.MethodPost)
 
-	mux.HandleFunc("/wallet/balance", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte("Not implemented"))
-	})
-
-	mux.HandleFunc("/wallet/info", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte("Not implemented"))
-	})
-
-	mux.HandleFunc("/wallet/history", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte("Not implemented"))
-	})
-
-	mux.HandleFunc("/wallet/transfer", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotImplemented)
-		w.Write([]byte("Not implemented"))
-	})
-
+	for _, path := range []string{"/wallet/balance", "/wallet/info", "/wallet/history", "/wallet/transfer"} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "not implemented", http.StatusNotImplemented)
+		})
+	}
 	return mux
 }

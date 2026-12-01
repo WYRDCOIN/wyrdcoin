@@ -1,0 +1,61 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/wrydcoin/backend/handlers"
+	"github.com/wrydcoin/backend/internal/auth"
+	"github.com/wrydcoin/backend/internal/models"
+)
+
+type routeAuthService struct{}
+
+func (routeAuthService) AuthorizationURL(state string) (string, error) {
+	return "https://discord.example/authorize?state=" + state, nil
+}
+
+func (routeAuthService) Login(_ context.Context, store auth.SessionStore, _ string, ttl time.Duration) (models.DiscordUser, error) {
+	return store.Create(models.DiscordUser{DiscordID: "discord-route-user"}, ttl)
+}
+
+func TestAuthRoutesDispatchToHandlerAndEnforceMethods(t *testing.T) {
+	store := auth.NewMemorySessionStore()
+	authHandler := handlers.NewAuthHandler(routeAuthService{}, store)
+	mux := SetupRoutesWithAuth(authHandler)
+
+	for _, tc := range []struct {
+		path       string
+		method     string
+		wantStatus int
+	}{
+		{path: "/auth/login", method: http.MethodGet, wantStatus: http.StatusTemporaryRedirect},
+		{path: "/auth/login", method: http.MethodPost, wantStatus: http.StatusMethodNotAllowed},
+		{path: "/auth/register", method: http.MethodGet, wantStatus: http.StatusBadRequest},
+		{path: "/auth/register", method: http.MethodPost, wantStatus: http.StatusMethodNotAllowed},
+		{path: "/auth/logout", method: http.MethodPost, wantStatus: http.StatusUnauthorized},
+		{path: "/auth/refresh", method: http.MethodPost, wantStatus: http.StatusUnauthorized},
+	} {
+		t.Run(tc.path+"/"+tc.method, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			mux.ServeHTTP(recorder, httptest.NewRequest(tc.method, tc.path, nil))
+			if recorder.Code != tc.wantStatus {
+				t.Errorf("status = %d, want %d; body=%s", recorder.Code, tc.wantStatus, recorder.Body.String())
+			}
+		})
+	}
+}
+
+func TestAuthRoutesUnavailableWithoutHandler(t *testing.T) {
+	mux := SetupRoutesWithAuth(nil)
+	for _, path := range []string{"/auth/login", "/auth/register"} {
+		recorder := httptest.NewRecorder()
+		mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		if recorder.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s status = %d, want %d", path, recorder.Code, http.StatusServiceUnavailable)
+		}
+	}
+}
