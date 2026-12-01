@@ -413,10 +413,10 @@ Both checks run in parallel with a shared two-second timeout. The endpoint was s
 ## Phase 10: Testing & Validation
 
 ### Step 10.1: Implement Integration Tests
-- [ ] Add integration tests for database layer
-- [ ] Add integration tests for blockchain client
-- [ ] Add integration tests for API handlers
-- [ ] Add integration tests for full workflows
+- [x] Verify SQLite migrations and persistence of users, sessions, and transactions across a database reopen.
+- [x] Add opt-in, read-only blockchain client integration tests for account info, history, and block lookup on the local dev node (`make test-blockchain-integration`).
+- [x] Exercise the authenticated API handlers over HTTP with the production router, SQLite, and a simulated node, including wallet overview and history pagination.
+- [x] Verify the workflow from session refresh through transfer preparation, submission, transaction recording, replay rejection, and logout. Discord login is not part of this test; it starts with a seeded session.
 
 ### Step 10.2: Add E2E Tests
 - [ ] Create `tests/e2e/` directory

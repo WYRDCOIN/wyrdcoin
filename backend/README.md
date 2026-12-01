@@ -46,6 +46,6 @@ See the comments in [`.env.example`](.env.example) for settings and deployment g
 
 ## Tests and API reference
 
-- `make test` runs the standard test suite without a live node or Discord credentials.
-- `make test-blockchain-integration` runs the opt-in, read-only check against a live node. It defaults to `http://[::1]:45000`; set `NANO_RPC_URL` in the environment to override it.
+- `make test` runs the standard suite without a live node or Discord credentials. This includes integration tests for SQLite persistence and the authenticated wallet and transfer workflow over HTTP, using a simulated node. Run just those tests with `go test -run '^TestIntegration' ./...`.
+- `make test-blockchain-integration` checks health and reads account info, history, and the genesis block from the bundled dev node. Start it with RPC enabled as shown above. The target defaults to `http://[::1]:45000`; set `NANO_RPC_URL` to override it. These tests never submit transfers.
 - [`docs/api.md`](docs/api.md) documents the endpoint paths, response formats, pagination, and errors.

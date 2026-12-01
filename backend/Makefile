@@ -11,9 +11,9 @@ run:
 test:
 	go test -v ./...
 
-# Requires the local Nano node's RPC endpoint; defaults to [::1]:45000.
+# Requires the bundled dev network's RPC endpoint; defaults to [::1]:45000.
 test-blockchain-integration:
-	NANO_RPC_URL="$${NANO_RPC_URL:-http://[::1]:45000}" go test -tags=integration -v ./internal/blockchain -run TestLocalNodeHealthCheck
+	NANO_RPC_URL="$${NANO_RPC_URL:-http://[::1]:45000}" go test -tags=integration -count=1 -v ./internal/blockchain -run '^TestLocalNode(HealthCheck|ReadOnlyClient)$$'
 
 clean:
 	rm -f $(BINARY)
