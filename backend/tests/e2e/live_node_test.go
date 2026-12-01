@@ -58,9 +58,22 @@ func TestLiveDevNodeWalletJourney(t *testing.T) {
 	}}
 	awaitDevNetwork(t, exit, client, endpoint)
 
-	runWalletJourney(t, endpoint, func(block map[string]string) (string, string, string) {
+	runWalletJourney(t, endpoint, func(block map[string]string, root, threshold string) (string, string, string) {
+		if threshold != "ffc0000000000000" {
+			t.Fatalf("unexpected dev transfer work threshold %q", threshold)
+		}
+		// Run the same generator used in the browser worker. Only public
+		// work parameters are passed to it.
+		output, err := exec.CommandContext(t.Context(), "node", "--input-type=module", "-e", `
+			import {generateTransferWork} from '../../../frontend/public/transfer-work.mjs';
+			console.log(generateTransferWork(process.argv[1], process.argv[2]));
+		`, root, threshold).CombinedOutput()
+		if err != nil {
+			t.Fatalf("generate frontend work: %v\n%s", err, output)
+		}
+		work := strings.TrimSpace(string(output))
 		// Recheck the same endpoint just before asking the test-owned node
-		// to sign and generate work. block_create does not publish a block.
+		// to sign. block_create with supplied work does not publish a block.
 		if err := requireDevNetwork(t.Context(), client, endpoint); err != nil {
 			t.Fatal(err)
 		}
@@ -68,18 +81,18 @@ func TestLiveDevNodeWalletJourney(t *testing.T) {
 			Hash  string
 			Block struct{ Signature, Work string }
 		}
-		err := nodeRPC(t.Context(), client, endpoint, map[string]string{
+		err = nodeRPC(t.Context(), client, endpoint, map[string]string{
 			"action": "block_create", "json_block": "true", "type": "state", "key": devGenesisKey,
 			"previous": block["previous"], "representative": block["representative"], "balance": block["balance"],
-			"link": block["link_as_account"],
+			"link": block["link_as_account"], "work": work,
 		}, &signed)
 		if err != nil {
-			t.Fatalf("sign dev transfer and generate work: %v", err)
+			t.Fatalf("sign dev transfer with frontend work: %v", err)
 		}
 		if len(signed.Block.Signature) != 128 || len(signed.Block.Work) != 16 || len(signed.Hash) != 64 {
 			t.Fatal("node did not return a signed block with work and hash")
 		}
-		return signed.Block.Signature, signed.Block.Work, signed.Hash
+		return signed.Block.Signature, work, signed.Hash
 	})
 }
 

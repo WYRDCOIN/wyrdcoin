@@ -43,6 +43,9 @@ func (f *transferNanoFixture) GenerateWork(_ context.Context, root string) (stri
 	f.gotWorkRoot = root
 	return f.work, f.workErr
 }
+func (f *transferNanoFixture) TransferWorkThreshold(context.Context) (string, error) {
+	return "ffc0000000000000", nil
+}
 func (f *transferNanoFixture) SendTransaction(_ context.Context, block blockchain.Block) (string, error) {
 	f.gotBlock = block
 	return f.hash, f.sendErr

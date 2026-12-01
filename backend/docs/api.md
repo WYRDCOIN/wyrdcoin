@@ -131,7 +131,7 @@ Transfers use two API calls. Signing and work generation happen locally in the w
 
 `POST /wallet/{accountId}/transfer/prepare`
 
-The authenticated caller submits the intended recipient and amount. `accountId` must be the public Nano address returned by `GET /wallet` and owned by the caller. The server validates the recipient and amount, checks the current on-chain balance, captures the account frontier and representative, computes the post-send balance, and stores a short-lived transfer intent. The response contains the opaque transfer ID and unsigned Nano state block fields. The client computes work for `work_root`, adds the work to the block, and signs the block locally.
+The authenticated caller submits the intended recipient and amount. `accountId` must be the public Nano address returned by `GET /wallet` and owned by the caller. The server validates the recipient and amount, checks the current on-chain balance, captures the account frontier and representative, computes the post-send balance, and stores a short-lived transfer intent. The response contains the opaque transfer ID and unsigned Nano state block fields. The client computes work for `work_root` using `work_threshold` and signs the block locally.
 
 #### Request
 
@@ -151,6 +151,7 @@ The authenticated caller submits the intended recipient and amount. `accountId` 
   "transfer_id": "opaque-short-lived-bearer-token",
   "expires_at": "2026-12-01T12:05:00Z",
   "work_root": "previous-block-hash",
+  "work_threshold": "ffc0000000000000",
   "block": {
     "type": "state",
     "account": "nano_...",
@@ -163,7 +164,7 @@ The authenticated caller submits the intended recipient and amount. `accountId` 
 }
 ```
 
-The template is authoritative and must not be modified except to add `work` and `signature`. Work is generated locally against `work_root` (the sender's current frontier). The transfer ID is a 256-bit random bearer token, bound to the authenticated user/account, stored server-side by hash, expires after five minutes, and may be submitted only once. Treat it as a secret.
+The template is authoritative and must not be modified except to add `work` and `signature`. Work is generated locally against `work_root` (the sender's current frontier). `work_threshold` is the configured network's send-work threshold, represented as a 16-character hexadecimal string. Use the threshold from each prepare response, not a hardcoded value. The transfer ID is a 256-bit random bearer token, bound to the authenticated user/account, stored server-side by hash, expires after five minutes, and may be submitted only once. Treat it as a secret.
 
 ### Submit a signed transfer
 

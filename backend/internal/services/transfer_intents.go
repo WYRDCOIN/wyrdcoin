@@ -28,10 +28,11 @@ var ErrSenderUnopened = errors.New("the sending account has not received funds o
 // TransferTemplate is the unsigned state block data needed by a client to do
 // work and sign a transfer locally.
 type TransferTemplate struct {
-	TransferID string           `json:"transfer_id"`
-	ExpiresAt  time.Time        `json:"expires_at"`
-	WorkRoot   string           `json:"work_root"`
-	Block      blockchain.Block `json:"block"`
+	TransferID    string           `json:"transfer_id"`
+	ExpiresAt     time.Time        `json:"expires_at"`
+	WorkRoot      string           `json:"work_root"`
+	WorkThreshold string           `json:"work_threshold"`
+	Block         blockchain.Block `json:"block"`
 }
 
 // PrepareTransfer validates transfer intent and stores a short-lived template.
@@ -75,6 +76,10 @@ func (s *TransferService) PrepareTransfer(ctx context.Context, userID int64, acc
 	if balanceValue.Cmp(amount) < 0 {
 		return nil, fmt.Errorf("insufficient balance")
 	}
+	workThreshold, err := s.blockchain.TransferWorkThreshold(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("prepare transfer work: %w", err)
+	}
 	nextBalance := new(big.Int).Sub(balanceValue, amount).String()
 	transferID, transferHash, err := newTransferID()
 	if err != nil {
@@ -89,7 +94,7 @@ func (s *TransferService) PrepareTransfer(ctx context.Context, userID int64, acc
 	if err := s.transferIntents().insert(ctx, transferHash, userID, user.NanoAccount, request, block, expiresAt); err != nil {
 		return nil, fmt.Errorf("store transfer intent: %w", err)
 	}
-	return &TransferTemplate{TransferID: transferID, ExpiresAt: expiresAt, WorkRoot: frontier, Block: block}, nil
+	return &TransferTemplate{TransferID: transferID, ExpiresAt: expiresAt, WorkRoot: frontier, WorkThreshold: workThreshold, Block: block}, nil
 }
 
 // SubmitPreparedTransfer applies client work and signature to a stored template,

@@ -4,6 +4,8 @@ import {createSendView} from '../public/send.mjs';
 import {block, review, signature} from './transfer-fixture.mjs';
 
 const preparePath = '/api/wallet/sender/transfer/prepare';
+const workThreshold = 'ffc0000000000000';
+const work = '000000000000041e';
 
 function sendFixture() {
   const elements = new Map();
@@ -42,7 +44,7 @@ function sendFixture() {
 }
 
 function preparedResponse(expiresAt) {
-  return Response.json({transfer_id: 'secret', expires_at: expiresAt});
+  return Response.json({transfer_id: 'secret', expires_at: expiresAt, work_threshold: workThreshold});
 }
 
 test('does not prepare a transfer without a sender, recipient, or positive integer amount', async t => {
@@ -194,7 +196,7 @@ test('cancel and reset ignore a pending response, even if it arrives after abort
 function signingFixture(t, {template = block, lifetime = 300_000, backup = {version: 1}} = {}) {
   const passphrase = 'synthetic passphrase';
   const calls = [];
-  let worker;
+  let worker, workWorker;
   const setGlobal = (name, value) => {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, {configurable: true, value});
@@ -203,9 +205,12 @@ function signingFixture(t, {template = block, lifetime = 300_000, backup = {vers
   setGlobal('isSecureContext', true);
   setGlobal('Worker', class {
     constructor(url, options) {
-      assert.match(url.pathname, /\/transfer-signing-worker\.mjs$/);
       assert.equal(options.type, 'module');
-      worker = this;
+      if (url.pathname.endsWith('/transfer-signing-worker.mjs')) worker = this;
+      else {
+        assert.match(url.pathname, /\/transfer-work-worker\.mjs$/);
+        workWorker = this;
+      }
     }
     postMessage(data) { this.request = data; }
     terminate() { this.terminated = true; }
@@ -214,7 +219,7 @@ function signingFixture(t, {template = block, lifetime = 300_000, backup = {vers
     assert.doesNotMatch(url + JSON.stringify(options), /synthetic passphrase/);
     calls.push(url);
     if (url === `/api/wallet/${review.accountId}/transfer/prepare`) {
-      return Response.json({transfer_id: 'secret', expires_at: new Date(Date.now() + lifetime).toISOString(), work_root: block.previous, block: template});
+      return Response.json({transfer_id: 'secret', expires_at: new Date(Date.now() + lifetime).toISOString(), work_root: block.previous, work_threshold: workThreshold, block: template});
     }
     assert.equal(url, '/api/wallet/enrollment');
     assert.equal(options.method, undefined);
@@ -231,7 +236,7 @@ function signingFixture(t, {template = block, lifetime = 300_000, backup = {vers
     fixture.get('passphrase').value = passphrase;
     return fixture.sign();
   };
-  return {...fixture, sign, calls, passphrase, worker: () => worker};
+  return {...fixture, sign, calls, passphrase, worker: () => worker, workWorker: () => workWorker};
 }
 
 async function waitForWorker(fixture) {
@@ -251,11 +256,18 @@ test('signs only after confirmation, with no passphrase or signature in API requ
   assert.equal(get('unlock-fields').disabled, true);
   const worker = await waitForWorker(fixture);
   assert.deepEqual(worker.request, {review, block, workRoot: block.previous, passphrase, encryptedKey: {version: 1}});
+  assert.equal(fixture.workWorker(), undefined);
   worker.onmessage({data: signature});
-  await signing;
+  await Promise.resolve();
+  const workWorker = fixture.workWorker();
   assert.equal(worker.terminated, true);
   assert.equal(get('unlock-form').hidden, true);
-  assert.match(get('status').textContent, /signed locally\. No funds were sent/);
+  assert.match(get('status').textContent, /Generating transfer work/);
+  assert.deepEqual(workWorker.request, {workRoot: block.previous, workThreshold});
+  workWorker.onmessage({data: work});
+  await signing;
+  assert.equal(workWorker.terminated, true);
+  assert.match(get('status').textContent, /work generated locally\. No funds were sent/);
   assert.equal(calls.length, 2);
 });
 
@@ -324,7 +336,37 @@ for (const action of ['cancel', 'reset', 'expire', 'timeout']) {
     await signing;
     assert.equal(fixture.get('passphrase').value, '');
     assert.equal(fixture.get('review').hidden, action !== 'timeout');
-    assert.doesNotMatch(fixture.get('status').textContent, /signed locally/);
+    assert.equal(fixture.workWorker(), undefined);
+    assert.doesNotMatch(fixture.get('status').textContent, /work generated locally/);
+    assert.equal(fixture.calls.length, 2);
+  });
+}
+
+for (const action of ['cancel', 'reset', 'expire', 'late result', 'invalid result']) {
+  test(`discards work on ${action} without submitting`, async t => {
+    const timed = action === 'expire' || action === 'late result';
+    if (timed) t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+    const fixture = signingFixture(t, {lifetime: timed ? 90_000 : 300_000});
+    await fixture.prepare();
+    const operation = fixture.sign();
+    const signer = await waitForWorker(fixture);
+    signer.onmessage({data: signature});
+    await Promise.resolve();
+    const worker = fixture.workWorker();
+    if (timed) {
+      t.mock.timers.tick(60_000);
+      assert.equal(worker.terminated, undefined); // Signing timeout does not limit work.
+    }
+    if (action === 'cancel') fixture.cancel();
+    if (action === 'reset') fixture.view.reset();
+    if (action === 'expire') t.mock.timers.tick(30_000);
+    if (action === 'late result') t.mock.timers.setTime(Date.now() + 30_000);
+    if (['cancel', 'reset', 'expire'].includes(action)) assert.equal(worker.terminated, true);
+    worker.onmessage({data: action === 'invalid result' ? '0000000000000000' : work});
+    await operation;
+    assert.equal(worker.terminated, true);
+    assert.equal(fixture.get('review').hidden, true);
+    assert.doesNotMatch(fixture.get('status').textContent, /work generated locally/);
     assert.equal(fixture.calls.length, 2);
   });
 }

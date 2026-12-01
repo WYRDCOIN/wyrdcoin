@@ -29,6 +29,7 @@ type NanoTransferClient interface {
 	GetAccountBalance(ctx context.Context, account string) (string, error)
 	GetAccountInfo(ctx context.Context, account string, representative bool) (*blockchain.AccountInfo, error)
 	GenerateWork(ctx context.Context, root string) (string, error)
+	TransferWorkThreshold(ctx context.Context) (string, error)
 	SendTransaction(ctx context.Context, block blockchain.Block) (string, error)
 	VerifyBlock(ctx context.Context, hash string) (bool, error)
 }

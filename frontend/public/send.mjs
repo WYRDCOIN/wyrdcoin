@@ -1,6 +1,8 @@
 import {apiRequest} from './api.mjs';
 import {enrollmentPath} from './enrollment-client.mjs';
 import {signTransferLocally} from './transfer-signing-client.mjs';
+import {generateWorkLocally} from './transfer-work-client.mjs';
+import {isWorkThreshold} from './transfer-work.mjs';
 import {validateTransferTemplate} from './wallet-signing.mjs';
 
 const SIGNING_TIMEOUT_MS = 60_000;
@@ -156,7 +158,7 @@ export function createSendView(section) {
       });
       signal.throwIfAborted();
       const expiry = typeof prepared?.expires_at === 'string' ? Date.parse(prepared.expires_at) : NaN;
-      if (typeof prepared?.transfer_id !== 'string' || !prepared.transfer_id || !Number.isFinite(expiry)) {
+      if (typeof prepared?.transfer_id !== 'string' || !prepared.transfer_id || !Number.isFinite(expiry) || !isWorkThreshold(prepared.work_threshold)) {
         status.textContent = 'The wallet service returned incomplete transfer details. Review a new transfer to try again.';
         return;
       }
@@ -185,7 +187,7 @@ export function createSendView(section) {
     if (Date.now() >= intent.deadline) return expire();
 
     const current = intent;
-    const {block, work_root: workRoot} = current.prepared;
+    const {block, work_root: workRoot, work_threshold: workThreshold} = current.prepared;
     const details = {accountId, recipient: current.recipient, amount: current.amount, balance};
     try {
       validateTransferTemplate(block, workRoot, details);
@@ -242,8 +244,24 @@ export function createSendView(section) {
       const signature = await signing;
       signal.throwIfAborted();
       if (Date.now() >= current.deadline) return expire();
+      clearTimeout(timer);
       current.signature = signature;
-      status.textContent = 'Transfer signed locally. No funds were sent.';
+      status.textContent = 'Generating transfer work on this device…';
+      render();
+      get('review-heading').focus();
+      try {
+        const work = await generateWorkLocally(workRoot, workThreshold, signal);
+        signal.throwIfAborted();
+        if (Date.now() >= current.deadline) return expire();
+        current.work = work;
+        status.textContent = 'Transfer signed and work generated locally. No funds were sent.';
+      } catch {
+        if (signal.aborted) return;
+        if (Date.now() >= current.deadline) return expire();
+        discard();
+        status.textContent = 'Could not generate transfer work on this device. Review a new transfer to try again.';
+        recipientInput.focus();
+      }
     } catch (error) {
       if (signal.aborted || error.status === 401) return;
       status.textContent = error.name === 'APIError' ? backupRequestMessage(error.status) : signingMessage(error.code);
@@ -253,8 +271,7 @@ export function createSendView(section) {
       if (pending === operation) {
         pending = undefined;
         render();
-        if (current.signature) get('review-heading').focus();
-        else passphraseInput.focus();
+        if (!current.signature) passphraseInput.focus();
       }
     }
   }

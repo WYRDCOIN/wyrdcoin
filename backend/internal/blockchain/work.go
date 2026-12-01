@@ -42,6 +42,24 @@ func (c *Client) GenerateWork(ctx context.Context, root string) (string, error) 
 	return strings.ToLower(response.Work), nil
 }
 
+// TransferWorkThreshold returns the configured node's default send difficulty
+// as a fixed-width hexadecimal string, without losing uint64 precision.
+func (c *Client) TransferWorkThreshold(ctx context.Context) (string, error) {
+	var response struct {
+		Minimum string `json:"network_minimum"`
+	}
+	if err := c.call(ctx, map[string]string{"action": "active_difficulty"}, &response); err != nil {
+		return "", fmt.Errorf("read transfer work threshold: %w", err)
+	}
+	if len(response.Minimum) != 16 || response.Minimum == "0000000000000000" {
+		return "", errors.New("node returned an invalid transfer work threshold")
+	}
+	if _, err := hex.DecodeString(response.Minimum); err != nil {
+		return "", errors.New("node returned an invalid transfer work threshold")
+	}
+	return strings.ToLower(response.Minimum), nil
+}
+
 // ValidateWork asks the configured Nano node to validate a work nonce for
 // root. It returns true when the nonce is valid for the root and false when
 // the node reports that it is not valid.

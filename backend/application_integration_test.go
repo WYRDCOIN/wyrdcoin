@@ -66,6 +66,9 @@ func TestIntegrationAuthenticatedTransferWorkflow(t *testing.T) {
 				}
 			}
 		}
+		if req.Action == "active_difficulty" {
+			reply = map[string]string{"network_minimum": "ffc0000000000000"}
+		}
 		if req.Action == "process" {
 			submissions.Add(1)
 			want := unsigned
@@ -171,7 +174,7 @@ func TestIntegrationAuthenticatedTransferWorkflow(t *testing.T) {
 
 	var template services.TransferTemplate
 	request(http.MethodPost, base+"/transfer/prepare", `{"recipient":"`+recipient+`","amount":"40"}`, http.StatusOK, &template)
-	if template.TransferID == "" || template.Block != unsigned || template.WorkRoot != frontier || !template.ExpiresAt.After(time.Now()) || submissions.Load() != 0 {
+	if template.TransferID == "" || template.Block != unsigned || template.WorkRoot != frontier || template.WorkThreshold != "ffc0000000000000" || !template.ExpiresAt.After(time.Now()) || submissions.Load() != 0 {
 		t.Fatalf("unexpected transfer template: %+v", template)
 	}
 	submit := `{"transfer_id":"` + template.TransferID + `","signature":"` + signature + `","work":"` + work + `"}`

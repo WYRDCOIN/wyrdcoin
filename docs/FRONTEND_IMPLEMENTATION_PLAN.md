@@ -82,7 +82,7 @@
   - Keep signing material out of requests, URLs, browser storage, and logs. Clear the input and release references when finished or canceled.
   - **Verify:** Known signing vectors pass. Wrong keys and mismatched templates are rejected. No signing material leaves the browser.
 
-- [ ] **10. Generate transfer work in a Web Worker.**
+- [x] **10. Generate transfer work in a Web Worker.**
   - Use the prepared `work_root` and the threshold for the configured network.
   - Keep the form responsive. Stop the worker on cancel or expiry.
   - **Verify:** A known fixture validates the output and the dev node accepts it. Canceling or expiring the intent prevents submission.

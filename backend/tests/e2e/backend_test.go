@@ -19,7 +19,7 @@ import (
 	"github.com/wyrdcoin/backend/internal/db"
 )
 
-func runWalletJourney(t *testing.T, endpoint string, sign func(block map[string]string) (signature, work, hash string)) {
+func runWalletJourney(t *testing.T, endpoint string, sign func(block map[string]string, root, threshold string) (signature, work, hash string)) {
 	t.Helper()
 	discord := fakeDiscord(t)
 	baseURL, database := startBackend(t, discord.URL, endpoint)
@@ -78,15 +78,16 @@ func runWalletJourney(t *testing.T, endpoint string, sign func(block map[string]
 	}
 	walletPath := "/wallet/" + assertBalance(devGenesisBalance)
 	var intent struct {
-		ID       string            `json:"transfer_id"`
-		WorkRoot string            `json:"work_root"`
-		Block    map[string]string `json:"block"`
+		ID            string            `json:"transfer_id"`
+		WorkRoot      string            `json:"work_root"`
+		WorkThreshold string            `json:"work_threshold"`
+		Block         map[string]string `json:"block"`
 	}
 	request(t, client, baseURL, http.MethodPost, walletPath+"/transfer/prepare", map[string]string{"recipient": recipient, "amount": "40"}, http.StatusOK, &intent)
 	if intent.ID == "" || intent.WorkRoot != devGenesisHash || intent.Block["previous"] != devGenesisHash || intent.Block["account"] != sender || intent.Block["balance"] != devBalanceAfterTransfer || intent.Block["link_as_account"] != recipient || intent.Block["signature"] != "" || intent.Block["work"] != "" {
 		t.Fatalf("unexpected unsigned transfer: %+v", intent)
 	}
-	sig, pow, wantHash := sign(intent.Block)
+	sig, pow, wantHash := sign(intent.Block, intent.WorkRoot, intent.WorkThreshold)
 	var submitted struct{ Hash string }
 	request(t, client, baseURL, http.MethodPost, walletPath+"/transfer", map[string]string{
 		"transfer_id": intent.ID, "signature": sig, "work": pow,

@@ -68,6 +68,28 @@ func TestGenerateWorkErrors(t *testing.T) {
 	})
 }
 
+func TestTransferWorkThreshold(t *testing.T) {
+	for _, tc := range []struct{ response, want string }{
+		{`{"network_minimum":"FFC0000000000000","network_receive_minimum":"f000000000000000"}`, "ffc0000000000000"},
+		{`{}`, ""},
+		{`{"network_minimum":"abc"}`, ""},
+		{`{"network_minimum":"0000000000000000"}`, ""},
+		{`{"network_minimum":"x000000000000000"}`, ""},
+		{`{"error":"unsupported action"}`, ""},
+	} {
+		t.Run(tc.response, func(t *testing.T) {
+			client := newRPCFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				assertRPCRequest(t, r, map[string]string{"action": "active_difficulty"})
+				w.Write([]byte(tc.response))
+			})
+			got, err := client.TransferWorkThreshold(context.Background())
+			if got != tc.want || (err != nil) != (tc.want == "") {
+				t.Fatalf("TransferWorkThreshold() = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestValidateWorkFormat(t *testing.T) {
 	if err := ValidateWork(testWork); err != nil {
 		t.Errorf("ValidateWork(%q) error = %v", testWork, err)
