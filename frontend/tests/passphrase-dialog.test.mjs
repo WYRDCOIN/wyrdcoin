@@ -68,6 +68,24 @@ test('one modal handles setup confirmation and later unlock without retaining in
   assert.equal(input.value, '');
 });
 
+test('confirmation mode submits without a passphrase and restores the fields on the next unlock', async () => {
+  const {get, input, request, submit} = fixture();
+  const {signal} = new AbortController();
+  const review = request({title: 'Send', action: 'Send', confirmationOnly: true}, signal);
+  assert.equal(input.disabled, true);
+  assert.equal(get('passphrase-entry-fields').hidden, true);
+  assert.equal(get('passphrase-visibility').hidden, true);
+  submit();
+  assert.equal(await review, true);
+
+  const signing = request(unlock, signal);
+  assert.equal(input.disabled, false);
+  assert.equal(get('passphrase-entry-fields').hidden, false);
+  input.value = 'local only';
+  submit();
+  assert.equal(await signing, 'local only');
+});
+
 for (const action of ['Escape', 'Cancel', 'abort']) {
   test(`${action} closes the dialog and releases no passphrase`, async () => {
     const {get, input, dialog, request} = fixture();

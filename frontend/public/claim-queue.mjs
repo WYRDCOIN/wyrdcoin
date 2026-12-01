@@ -5,8 +5,9 @@ import {enrollmentPath} from './enrollment-client.mjs';
 import {fetchIncomingPage, readWalletFunds} from './incoming.mjs';
 import {createWalletSigner} from './transfer-signing-client.mjs';
 import {generateWorkLocally} from './transfer-work-client.mjs';
+import {clearWalletUnlock, readWalletUnlock, saveWalletUnlock} from './wallet-unlock.mjs';
 
-const unlockMs = 60_000;
+const unlockAttemptMs = 60_000;
 const pollMs = 15_000;
 
 export function createClaimQueue({status, stop, beginOperation, refreshWallet, requestPassphrase, onLockChange = () => {}}) {
@@ -17,7 +18,8 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     onLockChange(!session?.ready);
   }
 
-  function lock(message) {
+  function lock(message, preserveUnlock = false) {
+    if (!preserveUnlock) clearWalletUnlock();
     const previous = session;
     session = undefined;
     clearTimeout(previous?.timer);
@@ -27,7 +29,7 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     render();
   }
 
-  function setAccount(id) {
+  function setAccount(id, preserveUnlock = Boolean(id)) {
     const previous = active;
     active = undefined;
     previous?.controller.abort();
@@ -35,12 +37,15 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     accountId = id;
     enabled = false;
     status.textContent = '';
-    lock();
+    lock(undefined, preserveUnlock);
+    if (id) readWalletUnlock(id);
   }
 
   function setEnabled(value) {
+    const wasEnabled = enabled;
     enabled = value;
-    if (!enabled && session) lock(copy.autoClaimDisabled);
+    if (!enabled && wasEnabled) lock(copy.autoClaimDisabled);
+    else if (enabled && !wasEnabled) schedule(0);
   }
 
   function begin(explicit = false) {
@@ -52,14 +57,14 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     return active;
   }
 
-  function schedule() {
+  function schedule(delay = pollMs) {
     clearTimeout(poll);
     if (!enabled || !session?.ready) return;
     poll = setTimeout(() => {
       const operation = begin();
       if (operation) void drain(operation, session, {automatic: true});
       else schedule();
-    }, pollMs);
+    }, delay);
   }
 
   function finish(operation) {
@@ -70,10 +75,40 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     schedule();
   }
 
-  function armTimeout(unlocked, message) {
+  function armTimeout(unlocked, message, deadline = Date.now() + unlockAttemptMs) {
     clearTimeout(unlocked.timer);
-    unlocked.deadline = Date.now() + unlockMs;
-    unlocked.timer = setTimeout(() => lock(message), unlockMs);
+    unlocked.deadline = deadline;
+    unlocked.timer = setTimeout(() => lock(message), Math.max(0, deadline - Date.now()));
+  }
+
+  function ready(unlocked, signer, deadline) {
+    checkUnlocked(unlocked);
+    Object.assign(unlocked, {signer, ready: true});
+    armTimeout(unlocked, copy.walletLockTimedOut, deadline);
+    checkUnlocked(unlocked);
+    render();
+  }
+
+  async function restoreUnlock() {
+    if (!accountId || session || !globalThis.isSecureContext || typeof Worker !== 'function') return;
+    const record = readWalletUnlock(accountId);
+    if (!record) return;
+    const unlocked = session = {controller: new AbortController()};
+    armTimeout(unlocked, copy.walletLockTimedOut, Math.min(record.deadline, Date.now() + unlockAttemptMs));
+    try {
+      const signer = createWalletSigner(unlocked.controller.signal);
+      const {deadline} = await signer.restore(accountId, record);
+      ready(unlocked, signer, deadline);
+      schedule(0);
+    } catch {
+      if (session === unlocked) lock();
+    }
+  }
+
+  function retain(unlocked) {
+    if (session !== unlocked || !unlocked.ready) return;
+    if (Date.now() >= unlocked.deadline) return lock(copy.walletLockTimedOut);
+    if (unlocked.record) saveWalletUnlock(unlocked.record);
   }
 
   function checkUnlocked(unlocked) {
@@ -88,6 +123,13 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     try {
       checkUnlocked(unlocked);
       let balance = initial?.balance;
+      if (automatic && balance == null) {
+        // Most polls are empty. Only fetch the balance when there is something to accept.
+        const {incoming} = await fetchIncomingPage(accountId, '', local);
+        checkUnlocked(unlocked);
+        if (!incoming.length) return finish(operation);
+        selected = incoming[0];
+      }
       if (balance == null) {
         const wallet = await apiRequest('/wallet', {signal: local});
         local.throwIfAborted();
@@ -158,14 +200,11 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
 
   async function openSigner(unlocked, account, backup, passphrase) {
     const signer = createWalletSigner(unlocked.controller.signal);
-    const opening = signer.unlock(account, backup, passphrase);
+    const opening = signer.unlock(account, backup, passphrase, true);
     passphrase = '';
-    await opening;
-    checkUnlocked(unlocked);
-    Object.assign(unlocked, {signer, ready: true});
-    armTimeout(unlocked, copy.walletLockTimedOut);
-    render();
-    return signer;
+    const {deadline, record} = await opening;
+    unlocked.record = record;
+    ready(unlocked, signer, deadline);
   }
 
   async function authorize(operation, passphrase, options) {
@@ -187,6 +226,7 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
       const opening = openSigner(unlocked, operation.accountId, backup.encrypted_key, passphrase);
       clearPassphrase();
       await opening;
+      retain(unlocked);
     } catch (error) {
       if (!signal.aborted && error.status !== 401) {
         lock(error.code === 'backup-unlock-failed' ? copy.claimWrongPassphrase : copy.claimUnlockFailed);
@@ -196,11 +236,16 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
       clearPassphrase();
       signal.removeEventListener('abort', clearPassphrase);
     }
-    try {
-      return await drain(operation, unlocked, options);
-    } finally {
-      if (!enabled && session === unlocked) lock();
+    return drain(operation, unlocked, options);
+  }
+
+  function currentUnlock(account) {
+    if (account !== accountId || !session?.ready) return;
+    if (Date.now() >= session.deadline) {
+      lock(copy.walletLockTimedOut);
+      return;
     }
+    return session;
   }
 
   async function requestClaim(selected, trigger) {
@@ -211,6 +256,12 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     const operation = begin(true);
     if (!operation) return;
     const {signal} = operation.controller;
+    const options = {selected, single: Boolean(selected && !enabled)};
+    const unlocked = currentUnlock(operation.accountId);
+    if (unlocked) {
+      status.focus?.();
+      return drain(operation, unlocked, options);
+    }
     const title = selected ? copy.claimIncomingTransfer : copy.claimAllIncomingFunds;
     const description = selected ? (enabled ?
       copy.autoClaimDescription(selected.amount, selected.reference) :
@@ -222,7 +273,7 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
       return;
     }
     status.focus?.();
-    const opening = authorize(operation, passphrase, {selected, single: Boolean(selected && !enabled)});
+    const opening = authorize(operation, passphrase, options);
     passphrase = '';
     return opening;
   }
@@ -243,12 +294,26 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     }
   }
 
+  function signerHandle(unlocked) {
+    return {
+      signer: unlocked.signer,
+      signal: unlocked.controller.signal,
+      lock: () => { if (session === unlocked) lock(); },
+      retain: () => retain(unlocked),
+    };
+  }
+
+  function borrowForSend(account) {
+    if (active) return;
+    const unlocked = currentUnlock(account);
+    if (unlocked) return signerHandle(unlocked);
+  }
+
   async function unlockForSend(account, backup, passphrase, signal) {
     signal.throwIfAborted();
     if (account !== accountId || active) throw new Error('Wallet changed.');
     lock();
     const unlocked = session = {controller: new AbortController()};
-    const local = unlocked.controller.signal;
     const abort = () => { if (session === unlocked) lock(); };
     signal.addEventListener('abort', abort, {once: true});
     armTimeout(unlocked, copy.walletLockTimedOut);
@@ -256,8 +321,8 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     try {
       const opening = openSigner(unlocked, account, backup, passphrase);
       passphrase = '';
-      const signer = await opening;
-      return {signer, signal: local, lock: abort};
+      await opening;
+      return signerHandle(unlocked);
     } catch (error) {
       abort();
       throw error;
@@ -267,10 +332,10 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
   }
 
   stop.addEventListener('click', () => lock(copy.claimStopped));
-  setAccount();
-  return {setAccount, setEnabled, requestClaim, unlockForSend,
+  render();
+  return {setAccount, setEnabled, requestClaim, unlockForSend, borrowForSend, restoreUnlock,
     autoClaimEnabled: () => Boolean(enabled),
     claimForSend: (account, signal, target) => drainForSend(account, signal, {target}),
     afterSend: (account, signal, initial) => enabled && drainForSend(account, signal, {initial, automatic: true}),
-    reset: () => setAccount()};
+    reset: (preserveUnlock = false) => setAccount(undefined, preserveUnlock)};
 }

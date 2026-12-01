@@ -2,7 +2,9 @@
 
 It consists of simple html/css/js with no framework. The UI follows a brutalist approach with mostly text and minimal styling.
 
-The dashboard shows your exact balance, public account ID, and wallet lock state, and links to transaction history. In **Incoming transfers**, use **Accept** for a specific transfer or **Accept all** for all confirmed incoming transfers. The same passphrase dialog is used for setup, accepting transfers, and sending funds. Select **Send** to authorize the exact amount and recipient in that dialog. If you need incoming funds to cover the send, the dialog asks you to authorize both accepting the funds and sending them.
+The dashboard shows your exact balance, public account ID, and wallet lock state, and links to transaction history. In **Incoming transfers**, use **Accept** for a specific transfer or **Accept all** for all confirmed incoming transfers. Accepting transfers asks for a passphrase only when the wallet is locked. Select **Send** to review and authorize the exact amount and recipient; that review only asks for a passphrase when the wallet is locked. If you need incoming funds to cover the send, the review asks you to authorize both accepting the funds and sending them.
+
+A successful send or claim keeps the wallet unlocked across reloads in the same tab for up to one week, even with automatic claiming off. Use **Lock** before leaving a shared browser. Turning off automatic claiming or signing out also clears the saved unlock. Using an existing unlock does not restart the timer or extend your sign-in session. If browser storage is blocked, the unlock only lasts while the page remains open.
 
 ## Local preview
 

@@ -55,7 +55,8 @@ function backupRequestMessage(status) {
   return copy.backupReadFailed;
 }
 
-export function createSendView(section, {refreshBalance, claimQueue, requestPassphrase, beginOperation = () => () => {}} = {}) {
+export function createSendView(section, {refreshBalance, claimQueue, requestPassphrase, requestConfirmation,
+  beginOperation = () => () => {}} = {}) {
   const get = id => section.querySelector(`#send-${id}`);
   const form = get('form');
   const fields = get('fields');
@@ -142,6 +143,21 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
     recipientInput.focus();
   }
 
+  async function readBackup(sender, signal) {
+    let backup;
+    try {
+      backup = await apiRequest(enrollmentPath, {signal});
+      signal.throwIfAborted();
+    } catch (error) {
+      if (!signal.aborted && error.status !== 401) status.textContent = backupRequestMessage(error.status);
+      return;
+    }
+    if (typeof backup?.account_id !== 'string') status.textContent = copy.backupReadFailed;
+    else if (backup.account_id !== sender) status.textContent = copy.senderAccountChanged;
+    else if (backup.encrypted_key == null) status.textContent = copy.sendBackupMissing;
+    else return backup.encrypted_key;
+  }
+
   async function send(event) {
     event.preventDefault();
     if (!accountId || needsReload || pending) return;
@@ -191,55 +207,58 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
       }
 
       status.textContent = '';
-      // The one unlock prompt authorizes this exact draft, including any funding step.
-      passphrase = await requestPassphrase({title: copy.unlockWallet,
-        description: shortfall ? copy.fundingUnlockDescription(amount, recipient) : copy.sendUnlockDescription(amount, recipient),
-        action: shortfall ? copy.acceptAndSend : copy.confirmAndSend}, signal);
+      // Review the exact draft and any funding step, but only ask for a passphrase when locked.
+      const borrowed = claimQueue?.borrowForSend(sender);
+      const action = shortfall ? copy.acceptAndSend : copy.confirmAndSend;
+      let confirmed;
+      if (borrowed) {
+        const reviewSignal = AbortSignal.any([signal, borrowed.signal]);
+        confirmed = await requestConfirmation({title: action,
+          description: shortfall ? copy.fundingSendDescription(amount, recipient) : copy.sendReviewDescription(amount, recipient),
+          action}, reviewSignal);
+        signal.throwIfAborted();
+        if (borrowed.signal.aborted) {
+          status.textContent = copy.walletLocked;
+          return;
+        }
+      } else {
+        passphrase = await requestPassphrase({title: copy.unlockWallet,
+          description: shortfall ? copy.fundingUnlockDescription(amount, recipient) : copy.sendUnlockDescription(amount, recipient),
+          action}, signal);
+        confirmed = Boolean(passphrase);
+      }
       signal.throwIfAborted();
-      if (!passphrase) {
+      if (!confirmed) {
         canceledPrompt = true;
         status.textContent = copy.transferCanceled;
         return;
       }
       if (transfer && Date.now() >= transfer.deadline) return expire();
-      timer = setTimeout(() => {
-        discard();
-        status.textContent = copy.sendUnlockTimedOut;
-        recipientInput.focus();
-      }, SIGNING_TIMEOUT_MS);
-      status.textContent = copy.unlockingWallet;
-      let backup;
-      try {
-        backup = await apiRequest(enrollmentPath, {signal});
-        signal.throwIfAborted();
-      } catch (error) {
-        if (!signal.aborted && error.status !== 401) status.textContent = backupRequestMessage(error.status);
-        return;
-      }
-      if (transfer && Date.now() >= transfer.deadline) return expire();
-      if (typeof backup?.account_id !== 'string') {
-        status.textContent = copy.backupReadFailed;
-        return;
-      }
-      if (backup.account_id !== sender) {
-        status.textContent = copy.senderAccountChanged;
-        return;
-      }
-      if (backup.encrypted_key == null) {
-        status.textContent = copy.sendBackupMissing;
-        return;
-      }
-      if (shortfall || claimQueue?.autoClaimEnabled()) {
-        const opening = claimQueue.unlockForSend(sender, backup.encrypted_key, passphrase, signal);
-        passphrase = '';
-        const opened = await opening;
-        if (signal.aborted) return opened.lock();
-        unlocked = opened;
+      if (borrowed) {
+        unlocked = borrowed;
       } else {
-        const {prepared, details} = transfer;
-        signing = signTransferLocally({encryptedKey: backup.encrypted_key, passphrase,
-          block: prepared.block, workRoot: prepared.work_root, review: details}, signal);
-        passphrase = '';
+        timer = setTimeout(() => {
+          discard();
+          status.textContent = copy.sendUnlockTimedOut;
+          recipientInput.focus();
+        }, SIGNING_TIMEOUT_MS);
+        status.textContent = copy.unlockingWallet;
+        const encryptedKey = await readBackup(sender, signal);
+        signal.throwIfAborted();
+        if (transfer && Date.now() >= transfer.deadline) return expire();
+        if (encryptedKey == null) return;
+        if (claimQueue) {
+          const opening = claimQueue.unlockForSend(sender, encryptedKey, passphrase, signal);
+          passphrase = '';
+          const opened = await opening;
+          if (signal.aborted) return opened.lock();
+          unlocked = opened;
+        } else {
+          const {prepared, details} = transfer;
+          signing = signTransferLocally({encryptedKey, passphrase,
+            block: prepared.block, workRoot: prepared.work_root, review: details}, signal);
+          passphrase = '';
+        }
       }
       const local = unlocked ? AbortSignal.any([signal, unlocked.signal]) : signal;
       local.throwIfAborted();
@@ -375,20 +394,25 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
         balance = await refreshBalance(sender, signal);
         signal.throwIfAborted();
         status.textContent = accepted;
-        if (unlocked && !unlocked.signal.aborted && claimQueue.autoClaimEnabled()) {
-          // The refresh may still show a confirmed balance from before the send.
-          // Anchor the first claim to the accepted send's frontier and balance.
-          const claims = await claimQueue.afterSend(sender, signal, {previous: result.hash, balance: prepared.block.balance});
-          signal.throwIfAborted();
-          needsReload = Boolean(claims?.needsReload);
-          keepUnlock = !needsReload;
+        if (unlocked && !unlocked.signal.aborted) {
+          if (claimQueue.autoClaimEnabled()) {
+            // The refresh may still show a confirmed balance from before the send.
+            // Anchor the first claim to the accepted send's frontier and balance.
+            const claims = await claimQueue.afterSend(sender, signal, {previous: result.hash, balance: prepared.block.balance});
+            signal.throwIfAborted();
+            needsReload = Boolean(claims?.needsReload);
+          }
+          keepUnlock = !needsReload && !unlocked.signal.aborted;
         }
       } catch {
         if (signal.aborted) return;
         needsReload = true;
         status.textContent = copy.transferRefreshFailed(accepted);
       } finally {
-        if (!signal.aborted && keepUnlock) unlocked = undefined; // Queue now owns the remaining unlock.
+        if (!signal.aborted && keepUnlock) {
+          unlocked?.retain();
+          unlocked = undefined; // Queue now owns the remaining unlock.
+        }
       }
     } catch (error) {
       if (signal.aborted || error.status === 401) return;

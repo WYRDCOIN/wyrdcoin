@@ -1,4 +1,5 @@
 import {openWalletKey, WalletKeyError} from './wallet-key.mjs';
+import {openWalletUnlock, sealWalletUnlock, validUnlockDeadline, walletUnlockMs} from './wallet-unlock.mjs';
 import {deriveAccountId, signReviewedClaim, signReviewedTransfer, TransferSigningError, validateClaimTemplate, validateTransferTemplate} from './wallet-signing.mjs';
 
 // Session keys belong to this worker only. The page can terminate the worker
@@ -19,15 +20,22 @@ async function openSession(request) {
   let key;
   opening = true;
   try {
-    const {accountId, encryptedKey} = request;
-    const unlocking = openWalletKey(encryptedKey, request.passphrase, accountId);
+    const {accountId, encryptedKey, record, persist} = request;
+    const restoring = request.operation === 'restore-session';
+    const unlocking = restoring ? openWalletUnlock(record, accountId) :
+      openWalletKey(encryptedKey, request.passphrase, accountId);
     request.passphrase = '';
     key = await unlocking;
     if (deriveAccountId(key) !== accountId) throw new TransferSigningError('key-mismatch');
-    const absoluteMs = 120_000;
-    session = {key, accountId, deadline: Date.now() + absoluteMs, timer: setTimeout(closeSession, absoluteMs)};
+    const deadline = restoring ? record.deadline : Date.now() + walletUnlockMs;
+    let saved;
+    if (!restoring && persist) {
+      try { saved = await sealWalletUnlock(key, accountId, deadline); } catch { /* Still unlock in memory. */ }
+    }
+    if (!validUnlockDeadline(deadline)) throw new TransferSigningError('session-locked');
+    session = {key, accountId, deadline, timer: setTimeout(closeSession, deadline - Date.now())};
     key = undefined;
-    self.postMessage({unlocked: true});
+    self.postMessage({unlocked: true, deadline, record: saved});
   } catch (error) {
     self.postMessage(errorReply(error));
     closeSession();
@@ -40,7 +48,7 @@ async function openSession(request) {
 
 self.onmessage = async ({data: request}) => {
   if (opening) return;
-  if (!session && request.operation === 'unlock-session') return openSession(request);
+  if (!session && ['unlock-session', 'restore-session'].includes(request.operation)) return openSession(request);
   const sessionClaim = request.operation === 'session-claim';
   const sessionTransfer = request.operation === 'session-transfer';
   if (session || sessionClaim || sessionTransfer) {

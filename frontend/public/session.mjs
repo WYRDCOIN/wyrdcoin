@@ -7,6 +7,7 @@ import {createIncomingView, readWalletFunds} from './incoming.mjs';
 import {createPassphraseDialog} from './passphrase-dialog.mjs';
 import {createSendView} from './send.mjs';
 import {createWalletPreferences} from './wallet-preferences.mjs';
+import {clearWalletUnlock} from './wallet-unlock.mjs';
 
 applyPageCopy(document);
 
@@ -74,7 +75,9 @@ const incomingView = incomingMore ? createIncomingView({
 }) : null;
 incomingMore?.addEventListener('click', incomingView.loadMore);
 const sendView = sendSection ? createSendView(sendSection, {
-  refreshBalance, claimQueue, requestPassphrase, beginOperation: () => beginOperation('send'),
+  refreshBalance, claimQueue, requestPassphrase,
+  requestConfirmation: (options, signal) => requestPassphrase({...options, confirmationOnly: true}, signal),
+  beginOperation: () => beginOperation('send'),
 }) : null;
 const historyLink = document.querySelector('#history-link');
 const historyStatus = document.querySelector('#history-status');
@@ -87,13 +90,14 @@ const historyView = historyStatus ? createHistoryView({
 historyMore?.addEventListener('click', historyView.loadOlder);
 let sessionCheck, enrolling;
 
-function clearWallet() {
+function clearWallet(preserveUnlock = false) {
+  if (!preserveUnlock) clearWalletUnlock();
   wallet.hidden = true;
   if (setup) setup.hidden = true;
   if (overview) overview.hidden = true;
   historyView?.reset();
   incomingView?.reset();
-  claimQueue?.reset();
+  claimQueue?.reset(preserveUnlock);
   preferences?.reset();
   sendView?.reset();
   if (historyLink) {
@@ -157,7 +161,7 @@ async function checkSession(setupMessage = '') {
   const {signal} = check;
   signIn.hidden = true;
   retry.hidden = true;
-  clearWallet();
+  clearWallet(true);
   status.textContent = copy.checkingYourSession;
   let signedIn = false;
   try {
@@ -170,6 +174,7 @@ async function checkSession(setupMessage = '') {
     signal.throwIfAborted();
     if (typeof enrollment?.account_id !== 'string') throw new Error('Invalid enrollment response.');
     if (!enrollment.account_id) {
+      clearWalletUnlock();
       if (setup) setup.hidden = false;
       if (historyStatus) historyStatus.textContent = copy.historyRequiresSetup;
       status.textContent = setupMessage;
@@ -194,6 +199,7 @@ async function checkSession(setupMessage = '') {
       else incomingView.setAccount(account.id, hasIncoming);
       claimQueue?.setAccount(account.id);
       void preferences?.load(account.id);
+      void claimQueue?.restoreUnlock();
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
       overview.hidden = false;
@@ -263,6 +269,7 @@ async function logout() {
   signOut.disabled = true;
   sessionCheck?.abort();
   enrolling?.abort();
+  clearWalletUnlock();
   sendView?.reset();
   claimQueue?.reset();
   preferences?.reset();
@@ -287,7 +294,7 @@ enrollButton?.addEventListener('click', enroll);
 window.addEventListener('pagehide', () => {
   sessionCheck?.abort();
   enrolling?.abort();
-  clearWallet();
+  clearWallet(true);
 });
 window.addEventListener('pageshow', event => {
   if (event.persisted) checkSession();

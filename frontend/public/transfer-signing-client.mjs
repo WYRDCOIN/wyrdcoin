@@ -1,4 +1,5 @@
 import {TransferSigningError} from './wallet-signing.mjs';
+import {validUnlockDeadline} from './wallet-unlock.mjs';
 
 export function signTransferLocally(request, signal) {
   return new Promise((resolve, reject) => {
@@ -66,9 +67,11 @@ export function createWalletSigner(signal) {
     });
   }
   const isSignature = value => typeof value === 'string' && /^[0-9A-F]{128}$/.test(value);
+  const isUnlock = value => value?.unlocked === true && validUnlockDeadline(value.deadline);
   return {
-    unlock: (accountId, encryptedKey, passphrase) => request({operation: 'unlock-session', accountId, encryptedKey, passphrase},
-      value => value?.unlocked === true),
+    unlock: (accountId, encryptedKey, passphrase, persist) =>
+      request({operation: 'unlock-session', accountId, encryptedKey, passphrase, persist}, isUnlock),
+    restore: (accountId, record) => request({operation: 'restore-session', accountId, record}, isUnlock),
     signClaim: (block, workRoot, review) => request({operation: 'session-claim', block, workRoot, review}, isSignature),
     signTransfer: (block, workRoot, review) => request({operation: 'session-transfer', block, workRoot, review}, isSignature),
   };

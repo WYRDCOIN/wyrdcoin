@@ -35,6 +35,8 @@ export const copy = {
   unlockWallet: "Unlock wallet",
   fundingUnlockDescription: (amount, recipient) => `Unlock to accept enough incoming funds, then send ${amount} to ${recipient} once those funds are available to spend.`,
   sendUnlockDescription: (amount, recipient) => `Unlock to send ${amount} to ${recipient}.`,
+  fundingSendDescription: (amount, recipient) => `Accept enough incoming funds, then send ${amount} to ${recipient} once those funds are available to spend.`,
+  sendReviewDescription: (amount, recipient) => `Send ${amount} to ${recipient}.`,
   unlockingWallet: "Unlocking wallet…",
   senderAccountChanged: "Account changed. Reload before sending again.",
   sendBackupMissing: "No wallet backup. Sending is unavailable.",
@@ -148,6 +150,7 @@ export const copy = {
 
   // Preferences
   autoClaimPreference: "Automatically accept while the wallet is unlocked",
+  unlockDuration: "After a send or acceptance, the wallet stays unlocked across reloads in this tab for up to one week. Use Lock on a shared device.",
   preferenceLoadFailed: "Couldn’t load the automatic acceptance preference. Reload to try again.",
   preferenceSaveFailed: "Couldn’t verify the saved preference. Automatic acceptance is off for this page; reload to check.",
 

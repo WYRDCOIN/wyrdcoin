@@ -48,6 +48,7 @@
           <section id="claim-queue" aria-labelledby="incoming-heading">
             <h3 id="incoming-heading" data-text="incomingTransfers"></h3>
             <p><label class="checkbox-target"><input id="claim-queue-auto" type="checkbox"> <span data-text="autoClaimPreference"></span></label></p>
+            <p data-text="unlockDuration"></p>
             <p id="claim-queue-preference-status" role="status"></p>
             <p id="claim-queue-status" role="status" tabindex="-1"></p>
             <div id="incoming-controls">
@@ -85,7 +86,7 @@
     <h2 id="passphrase-title"></h2>
     <p id="passphrase-description"></p>
     <form id="passphrase-form" autocomplete="off">
-      <div class="passphrase-field">
+      <div id="passphrase-entry-fields" class="passphrase-field">
         <label for="new-passphrase" data-text="walletPassphrase"></label>
         <input id="new-passphrase" type="password" required minlength="16" maxlength="256" autofocus>
         <p class="field-feedback" id="passphrase-length" role="status"></p>
@@ -95,7 +96,7 @@
         <input id="confirm-passphrase" type="password" autocomplete="new-password" required minlength="16" maxlength="256" aria-describedby="passphrase-match">
         <p class="field-feedback" id="passphrase-match" role="status"></p>
       </div>
-      <label class="passphrase-visibility checkbox-target">
+      <label id="passphrase-visibility" class="passphrase-visibility checkbox-target">
         <input type="checkbox" aria-controls="new-passphrase confirm-passphrase" data-passphrase-toggle>
         <span data-text="showPassphrase"></span>
       </label>

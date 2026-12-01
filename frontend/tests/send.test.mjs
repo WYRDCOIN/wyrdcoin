@@ -224,17 +224,23 @@ function signingFixture(t, {
     assert.equal(options.cache, 'no-store');
     return Response.json({account_id: review.accountId, encrypted_key: backup});
   });
-  const prompts = [];
+  const prompts = [], confirmations = [];
+  const response = (value, signal) => {
+    if (holdPrompt) return new Promise(resolve => signal.addEventListener('abort', () => resolve(null), {once: true}));
+    return cancelPrompt ? null : value;
+  };
   const fixture = sendFixture({refreshBalance, claimQueue, requestPassphrase(options, signal) {
     prompts.push(options);
-    if (holdPrompt) return new Promise(resolve => signal.addEventListener('abort', () => resolve(null), {once: true}));
-    return cancelPrompt ? null : passphrase;
+    return response(passphrase, signal);
+  }, requestConfirmation(options, signal) {
+    confirmations.push(options);
+    return response(true, signal);
   }});
   t.after(() => fixture.view.reset());
   fixture.view.setAccount(review.accountId, spendable, incoming);
   fixture.get('recipient').value = review.recipient;
   fixture.get('amount').value = review.amount;
-  return Object.assign(fixture, {calls, prompts, passphrase, worker: () => worker, workWorker: () => workWorker});
+  return Object.assign(fixture, {calls, prompts, confirmations, passphrase, worker: () => worker, workWorker: () => workWorker});
 }
 
 async function waitForWorker(fixture) {
@@ -466,24 +472,26 @@ for (const action of ['cancel', 'reset', 'expire', 'late result', 'invalid resul
   });
 }
 
-function reusableUnlock(t, {autoClaim = false, claimResult} = {}) {
+function reusableUnlock(t, {autoClaim = false, claimResult, alreadyUnlocked = false} = {}) {
   const events = [];
   const controller = new AbortController();
+  const handle = {signal: controller.signal, lock: () => controller.abort(), retain: () => events.push('retain'), signer: {
+    async signTransfer(template, root, details) {
+      assert.deepEqual(template, block);
+      assert.equal(root, block.previous);
+      assert.deepEqual(details, review);
+      events.push('sign');
+      return signature;
+    },
+  }};
   const queue = {
     autoClaimEnabled: () => autoClaim,
+    borrowForSend: account => alreadyUnlocked && account === review.accountId ? handle : undefined,
     async unlockForSend(account, backup, passphrase) {
       assert.equal(account, review.accountId);
       assert.equal(passphrase, 'synthetic passphrase');
       events.push('unlock');
-      return {signal: controller.signal, lock: () => controller.abort(), signer: {
-        async signTransfer(template, root, details) {
-          assert.deepEqual(template, block);
-          assert.equal(root, block.previous);
-          assert.deepEqual(details, review);
-          events.push('sign');
-          return signature;
-        },
-      }};
+      return handle;
     },
     async claimForSend(account, signal, target) {
       assert.equal(account, review.accountId);
@@ -500,7 +508,7 @@ function reusableUnlock(t, {autoClaim = false, claimResult} = {}) {
     },
   };
   t.after(() => controller.abort());
-  return {queue, events, locked: () => controller.signal.aborted};
+  return {queue, events, lock: handle.lock, locked: () => controller.signal.aborted};
 }
 
 for (const outcome of ['accepted', 'stale', 'uncertain']) {
@@ -520,8 +528,51 @@ for (const outcome of ['accepted', 'stale', 'uncertain']) {
     assert.deepEqual(events, ['unlock', 'sign']);
     fixture.workWorker().onmessage({data: work});
     await sending;
-    assert.deepEqual(events, outcome === 'accepted' ? ['unlock', 'sign', 'submit', 'refresh', 'auto-claim'] : ['unlock', 'sign', 'submit']);
+    assert.deepEqual(events, outcome === 'accepted' ? ['unlock', 'sign', 'submit', 'refresh', 'auto-claim', 'retain'] : ['unlock', 'sign', 'submit']);
     assert.equal(locked(), outcome !== 'accepted');
+  });
+}
+
+test('a regular send keeps the wallet unlocked with automatic claiming off', async t => {
+  const {queue, events, locked} = reusableUnlock(t);
+  const fixture = signingFixture(t, {claimQueue: queue,
+    submit() { events.push('submit'); return Response.json({hash}); },
+    async refreshBalance() { events.push('refresh'); return block.balance; },
+  });
+  const sending = fixture.prepare();
+  await new Promise(resolve => setImmediate(resolve));
+  fixture.workWorker().onmessage({data: work});
+  await sending;
+  assert.deepEqual(events, ['unlock', 'sign', 'submit', 'refresh', 'retain']);
+  assert.equal(locked(), false);
+});
+
+for (const action of ['send', 'fund and send', 'cancel', 'lock during review']) {
+  test(`unlocked send never asks for a passphrase: ${action}`, async t => {
+    const funded = action === 'fund and send';
+    const {queue, events, lock, locked} = reusableUnlock(t, {alreadyUnlocked: true,
+      claimResult: {reached: true, balance: review.balance, previous: block.previous}});
+    const fixture = signingFixture(t, {claimQueue: queue,
+      spendable: funded ? '0' : review.balance, incoming: funded ? review.balance : '0',
+      cancelPrompt: action === 'cancel', holdPrompt: action === 'lock during review',
+      submit() { events.push('submit'); return Response.json({hash}); },
+      async refreshBalance() { return block.balance; },
+    });
+    const sending = fixture.prepare();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(fixture.prompts, []);
+    assert.equal(fixture.confirmations.length, 1);
+    const [confirmation] = fixture.confirmations;
+    assert.equal(confirmation.action, funded ? copy.acceptAndSend : copy.confirmAndSend);
+    assert.ok(confirmation.description.includes(review.recipient));
+    assert.ok(confirmation.description.includes(review.amount));
+    if (action === 'lock during review') lock();
+    if (action === 'send' || funded) fixture.workWorker().onmessage({data: work});
+    await sending;
+    assert.equal(fixture.calls.includes('/api/wallet/enrollment'), false);
+    assert.deepEqual(events, funded ? ['fund', 'sign', 'submit', 'retain'] :
+      action === 'send' ? ['sign', 'submit', 'retain'] : []);
+    assert.equal(locked(), action === 'lock during review');
   });
 }
 
@@ -572,10 +623,10 @@ for (const action of ['send', 'cancel prompt', 'cancel while funding', 'uncertai
     assert.deepEqual(fixture.calls, ['/api/wallet/enrollment', `${submitPath}/prepare`]);
     fixture.workWorker().onmessage({data: work});
     await sending;
-    assert.deepEqual(events, ['unlock', 'fund', 'refresh', 'sign', 'submit', 'refresh']);
+    assert.deepEqual(events, ['unlock', 'fund', 'refresh', 'sign', 'submit', 'refresh', 'retain']);
     assert.equal(fixture.calls.filter(path => path.endsWith('/enrollment')).length, 1);
     assert.equal(fixture.prompts.length, 1);
-    assert.equal(locked(), true);
+    assert.equal(locked(), false);
   });
 }
 

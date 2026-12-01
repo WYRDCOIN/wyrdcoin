@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createClaimQueue} from '../public/claim-queue.mjs';
+import {readWalletUnlock, walletUnlockMs} from '../public/wallet-unlock.mjs';
 import {claimFixtures} from './claim-fixture.mjs';
 
 const account = claimFixtures[0].block.account;
@@ -21,12 +22,19 @@ function setup(t) {
   t.mock.timers.enable({apis: ['setTimeout', 'Date']});
   const state = {index: 0, available: 2, messages: [], writes: [], reads: [], refreshed: [], workers: [], prompts: [], locks: []};
   override('isSecureContext', true);
+  const storage = new Map();
+  override('sessionStorage', {setItem: (k, v) => storage.set(k, v), getItem: k => storage.get(k), removeItem: k => storage.delete(k)});
   override('Worker', class {
     constructor(url) { this.signing = url.pathname.endsWith('/transfer-signing-worker.mjs'); state.workers.push(this); }
     postMessage(data) {
       if (this.signing) state.messages.push(data);
       const fixture = claimFixtures[state.index];
-      const answer = this.signing ? data.operation === 'unlock-session' ? {unlocked: true} : fixture.signature : fixture.work;
+      let answer = this.signing ? fixture.signature : fixture.work;
+      if (data.operation === 'unlock-session') {
+        const deadline = Date.now() + walletUnlockMs;
+        answer = {unlocked: true, deadline, record: data.persist ? {accountId: data.accountId, deadline, ciphertext: 'sealed'} : undefined};
+      }
+      if (data.operation === 'restore-session') answer = {unlocked: true, deadline: data.record.deadline};
       if (!this.signing && state.holdWork) return;
       queueMicrotask(() => this.onmessage({data: answer}));
     }
@@ -103,12 +111,19 @@ test('polling auto-claims with an active unlock and does not renew it', async t 
   const {state, unlock} = setup(t);
   state.available = 0;
   await unlock();
+  const beforePoll = state.reads.length;
+  t.mock.timers.tick(14_999);
+  await turn();
+  assert.equal(state.reads.length, beforePoll);
+  t.mock.timers.tick(1);
+  await turn();
+  assert.deepEqual(state.reads.slice(beforePoll), [`/api/wallet/${account}/incoming`]);
   state.available = 1;
   t.mock.timers.tick(15_000);
   await turn();
   assert.equal(state.index, 1);
   assert.equal(state.messages.filter(r => r.operation === 'unlock-session').length, 1);
-  t.mock.timers.tick(45_001);
+  t.mock.timers.tick(walletUnlockMs - 30_000);
   state.available = 2;
   await turn();
   assert.equal(state.index, 1);
@@ -122,16 +137,91 @@ for (const stop of ['stop', 'timeout', 'sign-out', 'account change', 'preference
     await unlock();
     assert.equal(state.workers.length, 2);
     if (stop === 'stop') get('stop').dispatchEvent(event('click'));
-    if (stop === 'timeout') t.mock.timers.tick(60_001);
+    if (stop === 'timeout') t.mock.timers.tick(walletUnlockMs);
     if (stop === 'sign-out') queue.reset();
     if (stop === 'account change') queue.setAccount('different-account');
     if (stop === 'preference disabled') queue.setEnabled(false);
     await turn();
     assert.equal(state.workers.every(worker => worker.terminated), true);
+    assert.equal(readWalletUnlock(account), undefined);
     assert.equal(state.writes.length, 1);
     assert.equal(state.busy, false);
   });
 }
+
+test('reload restores the same unlock deadline without enabling automatic claims', async t => {
+  const {state, queue, unlock} = setup(t);
+  state.available = 0;
+  await unlock();
+  const {deadline} = readWalletUnlock(account);
+  assert.equal(deadline - Date.now(), walletUnlockMs);
+  queue.reset(true); // pagehide detaches the worker, but keeps the sealed record.
+  assert.equal(state.workers[0].terminated, true);
+  t.mock.timers.tick(walletUnlockMs - 45_000);
+  queue.setAccount(account);
+  queue.setEnabled(false);
+  await queue.restoreUnlock();
+  assert.equal(state.messages[1].operation, 'restore-session');
+  assert.equal(state.messages[1].passphrase, undefined);
+  assert.equal(state.prompts.length, 1);
+  assert.equal(state.locks.at(-1), false);
+  state.available = 1;
+  t.mock.timers.tick(15_000);
+  await turn();
+  assert.equal(state.index, 0);
+  queue.setEnabled(true);
+  t.mock.timers.tick(0);
+  await turn();
+  assert.equal(state.index, 1);
+  t.mock.timers.tick(deadline - Date.now());
+  assert.equal(Date.now(), deadline);
+  assert.equal(state.locks.at(-1), true);
+  assert.equal(readWalletUnlock(account), undefined);
+});
+
+test('restoring an unlock checks for incoming transfers immediately when automatic claiming is on', async t => {
+  const {state, queue, unlock} = setup(t);
+  state.available = 0;
+  await unlock();
+  queue.reset(true);
+  queue.setAccount(account);
+  queue.setEnabled(true);
+  state.available = 1;
+  await queue.restoreUnlock();
+  t.mock.timers.tick(0);
+  await turn();
+  assert.equal(state.index, 1);
+  assert.equal(state.prompts.length, 1);
+});
+
+test('Accept and Accept all reuse an unlocked wallet without renewing its deadline', async t => {
+  const {state, queue, unlock} = setup(t);
+  queue.setEnabled(false);
+  state.available = 0;
+  await unlock();
+  const {deadline} = readWalletUnlock(account);
+  queue.reset(true);
+  t.mock.timers.tick(15_000);
+  queue.setAccount(account);
+  await queue.restoreUnlock();
+  assert.equal(queue.borrowForSend('another account'), undefined);
+  assert.ok(queue.borrowForSend(account));
+  state.available = 2;
+  const first = claimFixtures[0];
+  await queue.requestClaim({reference: first.block.link, amount: first.amount});
+  assert.equal(state.index, 1);
+  await queue.requestClaim();
+  assert.equal(state.index, 2);
+  assert.equal(state.prompts.length, 1);
+  assert.equal(state.reads.filter(path => path.endsWith('/enrollment')).length, 1);
+  assert.deepEqual(state.messages.map(request => request.operation),
+    ['unlock-session', 'restore-session', 'session-claim', 'session-claim']);
+  assert.equal(readWalletUnlock(account).deadline, deadline);
+  t.mock.timers.tick(deadline - Date.now());
+  assert.equal(queue.borrowForSend(account), undefined);
+  await queue.requestClaim();
+  assert.equal(state.prompts.length, 2);
+});
 
 test('locking during a POST waits for refresh and stops the next claim', async t => {
   const {state, get, unlock} = setup(t);
@@ -173,7 +263,9 @@ for (const action of ['one', 'all', 'cancel', 'stale', 'uncertain']) {
     assert.equal(state.prompts.length, 1);
     assert.equal(state.prompts[0].action, action === 'one' ? 'Accept' : 'Accept all');
     assert.equal(state.index, action === 'one' ? 1 : action === 'all' ? 2 : 0);
-    assert.equal(state.locks.at(-1), true);
+    const succeeded = action === 'one' || action === 'all';
+    assert.equal(state.locks.at(-1), !succeeded);
+    assert.equal(Boolean(readWalletUnlock(account)), succeeded);
     assert.equal(state.busy, false);
     if (action === 'cancel') assert.deepEqual(state.reads, []);
     else assert.ok(state.locks.includes(false));
@@ -194,7 +286,11 @@ test('send funding stops when its target is reached even with more incoming fund
   assert.equal(state.index, 1);
   assert.equal(state.busy, undefined); // The send owns the lease, not the queue.
   assert.equal(unlock.signal.aborted, false);
+  assert.equal(readWalletUnlock(account), undefined);
+  unlock.retain();
+  assert.ok(readWalletUnlock(account));
   unlock.lock();
+  assert.equal(readWalletUnlock(account), undefined);
 });
 
 test('post-send claims start from the accepted frontier, not a possibly older confirmed snapshot', async t => {

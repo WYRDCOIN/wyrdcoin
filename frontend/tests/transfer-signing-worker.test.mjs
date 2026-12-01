@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {sealWalletKey} from '../public/wallet-key.mjs';
+import {walletUnlockMs} from '../public/wallet-unlock.mjs';
 import {getPublicKey, verify} from '../public/vendor/wallet-curve.mjs';
 import {claimFixtures} from './claim-fixture.mjs';
 import {block, hash, key, review} from './transfer-fixture.mjs';
@@ -47,9 +48,31 @@ test('worker unlocks encrypted backups locally and returns only a signature or a
   assert.equal(closed, attempts.length + claimFixtures.length);
 
   t.mock.timers.enable({apis: ['setTimeout', 'Date']});
-  const unlock = {operation: 'unlock-session', accountId: review.accountId, encryptedKey, passphrase};
+  let storedKey;
+  Object.defineProperty(globalThis, 'indexedDB', {configurable: true, value: {open: () => {
+    const request = {result: {close() {}, transaction() {
+      const transaction = {objectStore: () => ({get() {
+        const read = {result: storedKey};
+        queueMicrotask(() => {
+          read.onsuccess();
+          transaction.oncomplete();
+        });
+        return read;
+      }, add(key) { storedKey = key; }})};
+      return transaction;
+    }}};
+    queueMicrotask(() => request.onsuccess());
+    return request;
+  }}});
+  t.after(() => { delete globalThis.indexedDB; });
+  const unlock = {operation: 'unlock-session', accountId: review.accountId, encryptedKey, passphrase, persist: true};
   await self.onmessage({data: unlock});
-  assert.deepEqual(replies.shift(), {unlocked: true});
+  const {unlocked, deadline, record} = replies.shift();
+  assert.equal(unlocked, true);
+  assert.equal(deadline - Date.now(), walletUnlockMs);
+  assert.equal(record.deadline, deadline);
+  assert.match(record.ciphertext, /^[a-f0-9]{96}$/);
+  assert.equal(storedKey.extractable, false);
   assert.equal(unlock.passphrase, '');
   const claim = claimFixtures[0];
   await self.onmessage({data: {operation: 'session-claim', block: claim.block, workRoot: claim.root,
@@ -62,4 +85,18 @@ test('worker unlocks encrypted backups locally and returns only a signature or a
   await self.onmessage({data: {...transfer, review: {...review, amount: '1'}}});
   assert.deepEqual(replies.shift(), {error: 'amount-mismatch'});
   assert.equal(closed, attempts.length + claimFixtures.length + 1);
+
+  const restore = {operation: 'restore-session', accountId: review.accountId, record};
+  await self.onmessage({data: {...restore, record: {...record, deadline: deadline - 1}}});
+  assert.deepEqual(replies.shift(), {error: 'signing-failed'});
+  await self.onmessage({data: {...restore, accountId: 'different account'}});
+  assert.deepEqual(replies.shift(), {error: 'signing-failed'});
+  t.mock.timers.tick(walletUnlockMs - 1);
+  await self.onmessage({data: restore});
+  assert.deepEqual(replies.shift(), {unlocked: true, deadline, record: undefined});
+  await self.onmessage({data: transfer});
+  assert.equal(verify(Buffer.from(replies.shift(), 'hex'), Buffer.from(hash, 'hex'), getPublicKey(key)), true);
+  t.mock.timers.tick(1);
+  await self.onmessage({data: restore});
+  assert.deepEqual(replies.shift(), {error: 'signing-failed'});
 });
