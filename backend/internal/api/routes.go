@@ -13,8 +13,9 @@ func SetupRoutes(_ *db.Connection, _ *logging.Logger) *http.ServeMux {
 	return SetupRoutesWithAuth(nil)
 }
 
-// SetupRoutesWithAuth registers routes using the supplied auth handler. Passing
-// nil leaves auth endpoints unavailable rather than exposing unconfigured flows.
+// SetupRoutesWithAuth registers the auth endpoints and protected API prefix using
+// the supplied handler. Passing nil leaves auth endpoints unavailable rather than
+// exposing unconfigured flows.
 func SetupRoutesWithAuth(authHandler *handlers.AuthHandler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +54,9 @@ func SetupRoutesWithAuth(authHandler *handlers.AuthHandler) *http.ServeMux {
 	register("/auth/register", callback, http.MethodGet)
 	register("/auth/logout", logout, http.MethodPost)
 	register("/auth/refresh", refresh, http.MethodPost)
+	mux.HandleFunc("/protected/", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "not configured", http.StatusServiceUnavailable)
+	})
 
 	for _, path := range []string{"/wallet/balance", "/wallet/info", "/wallet/history", "/wallet/transfer"} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {

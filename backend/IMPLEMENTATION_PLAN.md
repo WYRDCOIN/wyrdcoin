@@ -279,10 +279,10 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 - [x] Create tests for auth handlers
 
 ### Step 4.3: Create Auth Routes
-- [ ] Create `internal/api/routes.go` with:
-  - Auth routes (POST /auth/login, POST /auth/register)
+- [x] Create `internal/api/routes.go` with:
+  - Auth routes (GET /auth/login, GET /auth/register, POST /auth/logout, POST /auth/refresh)
   - Protected routes prefix
-- [ ] Create test for auth routes
+- [x] Create test for auth routes
 
 ### Step 4.4: Implement User Service
 - [ ] Create `internal/services/user_service.go` with:

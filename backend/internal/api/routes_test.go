@@ -51,11 +51,28 @@ func TestAuthRoutesDispatchToHandlerAndEnforceMethods(t *testing.T) {
 
 func TestAuthRoutesUnavailableWithoutHandler(t *testing.T) {
 	mux := SetupRoutesWithAuth(nil)
-	for _, path := range []string{"/auth/login", "/auth/register"} {
+	for _, tc := range []struct {
+		path   string
+		method string
+	}{
+		{path: "/auth/login", method: http.MethodGet},
+		{path: "/auth/register", method: http.MethodGet},
+		{path: "/auth/logout", method: http.MethodPost},
+		{path: "/auth/refresh", method: http.MethodPost},
+	} {
 		recorder := httptest.NewRecorder()
-		mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		mux.ServeHTTP(recorder, httptest.NewRequest(tc.method, tc.path, nil))
 		if recorder.Code != http.StatusServiceUnavailable {
-			t.Errorf("%s status = %d, want %d", path, recorder.Code, http.StatusServiceUnavailable)
+			t.Errorf("%s status = %d, want %d", tc.path, recorder.Code, http.StatusServiceUnavailable)
 		}
+	}
+}
+
+func TestProtectedPrefixIsUnavailableUntilConfigured(t *testing.T) {
+	mux := SetupRoutesWithAuth(nil)
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/protected/resource", nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Errorf("protected prefix status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
 	}
 }
