@@ -31,9 +31,14 @@ type WalletUserResolver interface {
 	services.UserStore
 }
 
-// SetupRoutesWithWallet registers auth routes and, when configured, authenticated
-// read-only wallet endpoints.
+// SetupRoutesWithWallet registers auth routes and authenticated wallet endpoints.
 func SetupRoutesWithWallet(authHandler *handlers.AuthHandler, walletHandler *handlers.WalletHandler, sessions auth.SessionStore, userLookup ...WalletUserResolver) *http.ServeMux {
+	return SetupRoutesWithTransfers(authHandler, walletHandler, nil, sessions, userLookup...)
+}
+
+// SetupRoutesWithTransfers registers auth, wallet, and transfer endpoints using
+// shared session and user resolution dependencies.
+func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *handlers.WalletHandler, transferHandler *handlers.TransferHandler, sessions auth.SessionStore, userLookup ...WalletUserResolver) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
@@ -130,8 +135,40 @@ func SetupRoutesWithWallet(authHandler *handlers.AuthHandler, walletHandler *han
 	}
 	registerWallet("/wallet", overview, resolveWalletUser)
 	registerWallet("/wallet/{accountId}/history", history, resolveWalletUser)
-	mux.HandleFunc("/wallet/transfer", func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "not implemented", http.StatusNotImplemented)
+	var transfer, prepareTransfer http.HandlerFunc
+	if transferHandler != nil {
+		transfer, prepareTransfer = transferHandler.Transfer, transferHandler.Prepare
+	}
+	registerTransfer := func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if transfer == nil {
+			http.Error(w, "not configured", http.StatusServiceUnavailable)
+			return
+		}
+		var protected http.Handler = transfer
+		protected = resolveWalletUser(protected)
+		protected = middleware.RequireAuth(sessions, protected)
+		protected.ServeHTTP(w, r)
+	}
+	mux.HandleFunc("/wallet/{accountId}/transfer/prepare", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if prepareTransfer == nil {
+			http.Error(w, "not configured", http.StatusServiceUnavailable)
+			return
+		}
+		var protected http.Handler = prepareTransfer
+		protected = resolveWalletUser(protected)
+		protected = middleware.RequireAuth(sessions, protected)
+		protected.ServeHTTP(w, r)
 	})
+	mux.HandleFunc("/wallet/{accountId}/transfer", registerTransfer)
 	return mux
 }

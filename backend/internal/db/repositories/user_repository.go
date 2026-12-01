@@ -130,6 +130,14 @@ func (r *UserRepository) UserExistsByDiscordID(ctx context.Context, discordID st
 	return exists, nil
 }
 
+// DB exposes the underlying database for transaction-scoped service storage.
+func (r *UserRepository) DB() *sql.DB {
+	if r == nil {
+		return nil
+	}
+	return r.db
+}
+
 func (r *UserRepository) validate() error {
 	if r == nil || r.db == nil {
 		return fmt.Errorf("user repository is not initialized")

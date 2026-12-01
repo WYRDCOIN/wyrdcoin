@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ type routeAuthService struct{}
 type routeUserResolver struct{}
 type routeWalletUsers struct{}
 type routeWalletOperations struct{}
+type routeTransferOperations struct{}
 
 func (routeWalletUsers) GetUserByID(context.Context, int64) (models.User, error) {
 	return models.User{}, nil
@@ -40,6 +42,18 @@ func (routeWalletOperations) GetWalletInfo(context.Context, int64) (*services.Wa
 }
 func (routeWalletOperations) GetTransactionHistory(context.Context, int64, int, string) (*blockchain.AccountHistory, error) {
 	return &blockchain.AccountHistory{Entries: []blockchain.AccountHistoryEntry{}}, nil
+}
+func (routeTransferOperations) PrepareTransfer(_ context.Context, userID int64, account string, request services.TransferRequest) (*services.TransferTemplate, error) {
+	if userID != 7 || account != "nano_route" || request.Amount != "1" {
+		return nil, errors.New("unexpected transfer preparation")
+	}
+	return &services.TransferTemplate{TransferID: "prepared-id", WorkRoot: "frontier", Block: blockchain.Block{Account: account}}, nil
+}
+func (routeTransferOperations) SubmitPreparedTransfer(_ context.Context, userID int64, account, transferID, signature, work string) (string, error) {
+	if userID != 7 || account != "nano_route" || transferID != "prepared-id" || signature != "sig" || work != "work" {
+		return "", errors.New("unexpected transfer submission")
+	}
+	return "transfer-hash", nil
 }
 
 func (routeUserResolver) CreateUserFromDiscord(_ context.Context, discordUser models.DiscordUser) (models.User, error) {
@@ -149,6 +163,42 @@ func TestWalletHistoryRouteRejectsUnownedAccount(t *testing.T) {
 	mux.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotFound {
 		t.Errorf("unowned account status = %d, want 404; body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestTransferRoutesRequireAuthAndDispatch(t *testing.T) {
+	sessions := auth.NewMemorySessionStore()
+	user, err := sessions.Create(models.DiscordUser{DiscordID: "discord-wallet"}, time.Hour)
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	mux := SetupRoutesWithTransfers(nil, nil, handlers.NewTransferHandler(routeTransferOperations{}), sessions, routeWalletUsers{})
+	preparePath := "/wallet/nano_route/transfer/prepare"
+	submitPath := "/wallet/nano_route/transfer"
+	prepareBody := `{"recipient":"nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3","amount":"1"}`
+	for _, tc := range []struct{ path, body string }{{preparePath, prepareBody}, {submitPath, `{"transfer_id":"prepared-id","signature":"sig","work":"work"}`}} {
+		unauthorized := httptest.NewRecorder()
+		mux.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body)))
+		if unauthorized.Code != http.StatusUnauthorized {
+			t.Errorf("%s unauthenticated status = %d, want 401", tc.path, unauthorized.Code)
+		}
+		request := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+		request.Header.Set("Authorization", "Bearer "+user.SessionToken)
+		recorder := httptest.NewRecorder()
+		mux.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Errorf("%s authenticated response = %d %s", tc.path, recorder.Code, recorder.Body.String())
+		}
+	}
+	wrongMethod := httptest.NewRecorder()
+	mux.ServeHTTP(wrongMethod, httptest.NewRequest(http.MethodGet, submitPath, nil))
+	if wrongMethod.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET transfer status = %d, want 405", wrongMethod.Code)
+	}
+	unconfigured := httptest.NewRecorder()
+	SetupRoutesWithTransfers(nil, nil, nil, sessions, routeWalletUsers{}).ServeHTTP(unconfigured, httptest.NewRequest(http.MethodPost, preparePath, nil))
+	if unconfigured.Code != http.StatusServiceUnavailable {
+		t.Errorf("unconfigured transfer status = %d, want 503", unconfigured.Code)
 	}
 }
 

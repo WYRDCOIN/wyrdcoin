@@ -84,7 +84,7 @@ func newTransferServiceFixture(t *testing.T) (*TransferService, models.User, *tr
 	if err := users.CreateUser(context.Background(), &user); err != nil {
 		t.Fatalf("create transfer user: %v", err)
 	}
-	nano := &transferNanoFixture{balance: "100", info: &blockchain.AccountInfo{Frontier: strings.Repeat("a", 64)}, work: "0000000000000000", hash: "block-hash", verified: true}
+	nano := &transferNanoFixture{balance: "100", info: &blockchain.AccountInfo{Frontier: strings.Repeat("a", 64), Balance: "100", RepresentativeBlock: strings.Repeat("b", 64)}, work: "0000000000000000", hash: "block-hash", verified: true}
 	store := &transferStoreFixture{}
 	service, err := NewTransferService(users, store, nano)
 	if err != nil {

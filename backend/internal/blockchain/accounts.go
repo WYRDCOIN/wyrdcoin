@@ -38,6 +38,7 @@ type AccountInfo struct {
 	Frontier                string `json:"frontier"`
 	OpenBlock               string `json:"open_block"`
 	RepresentativeBlock     string `json:"representative"`
+	Representative          string `json:"representative_account"`
 	Balance                 string `json:"balance"`
 	ModifiedTimestamp       string `json:"modified_timestamp"`
 	BlockCount              string `json:"block_count"`

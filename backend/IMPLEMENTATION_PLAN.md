@@ -324,28 +324,31 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 - [x] Create `internal/services/transfer_service.go` with:
   - ValidateTransfer (including local Nano recipient format/checksum validation)
   - GenerateWork
-  - SendTransaction (accepts a caller-signed block; backend does not custody private keys)
+  - PrepareTransfer (validate intent, capture frontier/balance, and create a short-lived unsigned block template with an opaque transfer ID)
+  - SubmitPreparedTransfer (accept client-generated work and signature; verify owner, expiry, single use, and current frontier before submission)
   - RecordTransaction
   - VerifyTransaction
 - [x] Create tests for transfer service
 
 ### Step 6.2: Implement Transfer Handler
-- [ ] Create `handlers/transfer_handler.go` with:
-  - POST /wallet/transfer handler
-  - Input validation
-  - Error handling
-  - Transaction recording
-- [ ] Create tests for transfer handler
+- [x] Create `handlers/transfer_handler.go` with:
+  - POST /wallet/{accountId}/transfer/prepare handler returning a server-prepared unsigned block template
+  - POST /wallet/{accountId}/transfer handler accepting only transfer ID, client-generated signature, and work
+  - Strict input validation and bounded JSON bodies
+  - Safe error handling, including expired/replayed intent conflicts
+  - Transaction recording through the transfer service
+- [x] Create tests for preparation and submission handlers
 
 ### Step 6.3: Create Transfer Routes
-- [ ] Add transfer route to `internal/api/routes.go`:
-  - POST /wallet/transfer
-- [ ] Create test for transfer route
+- [x] Add authenticated prepare and submit routes to `internal/api/routes.go`:
+  - POST /wallet/{accountId}/transfer/prepare
+  - POST /wallet/{accountId}/transfer
+- [x] Create route tests covering authentication, method enforcement, and dispatch
 
 ### Step 6.4: Add Transaction Validation
-- [ ] Implement balance check before transfer
-- [ ] Implement recipient address validation
-- [ ] Implement amount validation
+- [x] Implement balance check before transfer preparation
+- [x] Implement recipient address validation
+- [x] Implement positive integer raw-unit amount validation
 
 ---
 

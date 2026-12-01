@@ -92,4 +92,70 @@ Errors use this JSON shape:
 
 ## Transfers
 
-The UI is expected to provide a send form. The transfer route is planned as `POST /wallet/transfer`; it is not yet implemented. Its request/response schema must be documented here before the route is exposed so recipient-address validation, amount units, idempotency, and transaction status semantics are agreed upon.
+Transfers use two API calls. Signing and work generation happen locally in the web wallet; the server never receives private keys or seeds. This lets a Discord bot create/prepare a transfer and direct the user to the web wallet to review, compute work, and sign.
+
+### Prepare a transfer
+
+`POST /wallet/{accountId}/transfer/prepare`
+
+The authenticated caller submits the intended recipient and amount. `accountId` must be the public Nano address returned by `GET /wallet` and owned by the caller. The server validates the recipient and amount, checks the current on-chain balance, captures the account frontier and representative, computes the post-send balance, and stores a short-lived transfer intent. The response contains the opaque transfer ID and unsigned Nano state block fields. The client computes work for `work_root`, adds the work to the block, and signs the block locally.
+
+#### Request
+
+```json
+{
+  "recipient": "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
+  "amount": "1000000000000000000000000000000"
+}
+```
+
+`amount` is a positive decimal integer in raw Nano units.
+
+#### Success — `200 OK`
+
+```json
+{
+  "transfer_id": "opaque-short-lived-bearer-token",
+  "expires_at": "2026-12-01T12:05:00Z",
+  "work_root": "previous-block-hash",
+  "block": {
+    "type": "state",
+    "account": "nano_...",
+    "previous": "previous-block-hash",
+    "representative": "nano_...",
+    "balance": "9000000000000000000000000000000",
+    "link_as_account": "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
+    "subtype": "send"
+  }
+}
+```
+
+The template is authoritative and must not be modified except to add `work` and `signature`. Work is generated locally against `work_root` (the sender's current frontier). The transfer ID is a 256-bit random bearer token, bound to the authenticated user/account, stored server-side by hash, expires after five minutes, and may be submitted only once. Treat it as a secret.
+
+### Submit a signed transfer
+
+`POST /wallet/{accountId}/transfer`
+
+After computing work and signing the prepared block locally, submit only the `transfer_id`, `signature`, and `work`. The server retrieves the stored template, confirms the user/account binding and expiry, checks that the account frontier and balance have not changed, then adds signature/work and submits the block to Nano. Client-supplied recipient, amount, frontier, or other block fields are not accepted at this stage.
+
+#### Request
+
+```json
+{
+  "transfer_id": "opaque-short-lived-bearer-token",
+  "signature": "client-generated-signature",
+  "work": "client-generated-work"
+}
+```
+
+#### Success — `200 OK`
+
+```json
+{
+  "hash": "nano-block-hash"
+}
+```
+
+The hash is returned by Nano RPC and recorded in the user's transaction history. A stale frontier returns `400 Bad Request`; an invalid, expired, consumed, or user/account-mismatched transfer ID returns `409 Conflict`. Clients should prepare a new intent after a stale response. If node submission succeeds but database recording fails, the API reports an internal error; check on-chain status before retrying.
+
+Malformed JSON, missing fields, invalid recipient/amount, or insufficient balance returns `400 Bad Request`. Missing/invalid session or an authenticated identity without a registered application user returns `401 Unauthorized`. Unsupported methods return `405 Method Not Allowed`; unavailable dependencies return `503 Service Unavailable`. Request bodies are limited to 64 KiB.
