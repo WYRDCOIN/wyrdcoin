@@ -1,0 +1,93 @@
+# WYRDCOIN frontend implementation plan
+
+- Build the wallet in the [frontend README](../frontend/README.md) with plain HTML, CSS, and JavaScript.
+- Use the [backend API contract](../backend/docs/api.md) and current routes.
+- Treat each checkbox as one commit. Check it off when verification passes.
+- Label amounts as **raw units**. Keep them as decimal strings; never convert them to JavaScript `Number`.
+- Keep chain-specific details out of user-facing labels.
+
+## Foundation and read-only wallet
+
+- [ ] **1. Serve the wallet pages.**
+  - Add `frontend/index.html`, `frontend/history.html`, and a shared stylesheet.
+  - Serve the dashboard at `/` and history at `/history.html`, on the API's origin.
+  - Serve only intended frontend assets. Leave `/wallet`, `/auth/*`, and `/health` unchanged.
+  - Use semantic HTML, visible keyboard focus, and minimal styling. Wrap long account IDs.
+  - **Verify:** Both pages and their assets load. `/wallet` still reaches the API. Neither page scrolls horizontally on a narrow screen.
+
+- [ ] **2. Add a shared API client and signed-out state.**
+  - Use relative URLs and the existing HttpOnly session cookie.
+  - Handle JSON errors, plain-text errors, empty responses, and network failures.
+  - On `401`, clear stale wallet data and show a Discord sign-in link on either page.
+  - **Verify:** A missing session shows sign-in. An unavailable backend shows a distinct error with a retry option.
+
+- [ ] **3. Return browser sign-ins to the dashboard.**
+  - Link sign-in to `/auth/login`.
+  - After a successful browser callback, redirect to the fixed dashboard URL. Keep the existing JSON response for API clients.
+  - Wire sign-out to `POST /auth/logout`. Clear visible wallet data on success.
+  - **Verify:** A stubbed browser sign-in lands on the dashboard with a working session. API clients still get JSON. Protected reads return `401` after logout.
+
+- [ ] **4. Document a reproducible development wallet.**
+  - Show how to associate a test Discord identity with a funded development account.
+  - Show how to make its matching signing key available locally. Keep credentials out of the repo.
+  - Explain that signing in does not provision an account. The wallet API errors if no account is configured.
+  - Leave self-service provisioning and key recovery out of scope. Do not present dev setup as production onboarding.
+  - **Verify:** On a fresh dev instance, the documented setup gets an account ID and raw balance from `GET /wallet`.
+
+- [ ] **5. Render the wallet dashboard.**
+  - Use the first account in `GET /wallet` for the MVP.
+  - Show the full public account ID and exact balance. Include the account ID in the history link.
+  - Show loading, no-account, and error states. Don't guess the cause of a generic server error.
+  - Leave sends unavailable until the transfer flow is ready.
+  - **Verify:** A balance above `Number.MAX_SAFE_INTEGER` displays exactly. Long IDs stay readable. Wallet actions remain disabled after a failed load.
+
+- [ ] **6. Render the first history page.**
+  - Read the account ID from the history link. Fetch `GET /wallet/{accountId}/history`.
+  - Show counterparty, amount, timestamp, and confirmation state in server order.
+  - Don't guess send or receive direction. Keep unknown confirmation distinct from unconfirmed.
+  - Include a link back to the dashboard.
+  - **Verify:** Populated and empty histories render. Missing or unowned accounts show an actionable message. Returned values render as text, not HTML.
+
+- [ ] **7. Add history pagination.**
+  - Add a “Load older transactions” button. Send the exact `next` cursor for the same account.
+  - Append entries in order. Disable the button during loading and hide it when there is no next page.
+  - On failure, keep the existing entries and cursor so the user can retry.
+  - **Verify:** Two pages load without a repeated boundary entry. A failed second page can be retried without losing the first.
+
+## Send flow
+
+- [ ] **8. Build the send form and review step.**
+  - Collect a recipient account ID and a positive whole-number amount in raw units.
+  - Call `POST /wallet/{accountId}/transfer/prepare`. Let the server validate the recipient and available funds.
+  - Keep the intent in memory. Show the recipient, amount, and expiry for explicit confirmation.
+  - Discard the intent on cancel. Leave real submission disabled for now.
+  - **Verify:** Invalid input makes no request. Backend validation errors are visible. Canceling never calls the submit endpoint.
+
+- [ ] **9. Add local signing.**
+  - Select and pin a reviewed browser-compatible signing implementation. Keep it behind a small module.
+  - Import the key only for the current operation. Derive its public account ID and check that it matches the sender.
+  - Check that the prepared block matches the reviewed sender, recipient, and amount. Sign the template without changing its fields.
+  - Keep signing material out of requests, URLs, browser storage, and logs. Clear the input and release references when finished or canceled.
+  - **Verify:** Known signing vectors pass. Wrong keys and mismatched templates are rejected. No signing material leaves the browser.
+
+- [ ] **10. Generate transfer work in a Web Worker.**
+  - Use the prepared `work_root` and the threshold for the configured network.
+  - Keep the form responsive. Stop the worker on cancel or expiry.
+  - **Verify:** A known fixture validates the output and the dev node accepts it. Canceling or expiring the intent prevents submission.
+
+- [ ] **11. Submit signed transfers and handle failures.**
+  - Prevent concurrent submissions after confirmation.
+  - Send only `transfer_id`, `signature`, and `work` to `POST /wallet/{accountId}/transfer`.
+  - On success, show the transaction reference and reload the balance.
+  - Require a fresh prepare and review after a stale or expired intent.
+  - If the response is lost or the server reports an internal error, don't retry automatically. Ask the user to check their balance and history first.
+  - **Verify:** Rapid clicks trigger one submit. Success, stale intent, expiry, and uncertain outcomes each show the correct next action.
+
+## Release verification
+
+- [ ] **12. Add a browser smoke test and update setup docs.**
+  - Test sign-in, dashboard, history navigation and pagination, a successful send, and session expiry.
+  - Use stubs for deterministic checks. Use a funded dev-only account for a real local-signing send. Never use real funds in tests.
+  - Check keyboard navigation, narrow layouts, and readable status and error messages.
+  - Update `frontend/README.md` and the root setup instructions. Include same-origin run steps, test steps, and the provisioning limitation. Note that serving the frontend does not require `npm install`.
+  - **Verify:** A second developer can follow the docs, run the wallet, and complete the smoke test.
