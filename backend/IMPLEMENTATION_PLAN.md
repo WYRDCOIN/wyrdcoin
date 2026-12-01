@@ -227,18 +227,18 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 - [x] Create test for Discord user models
 
 ### Step 3.3: Implement OAuth Flow
-- [ ] Create `internal/auth/oauth.go` with:
+- [x] Create `internal/auth/oauth.go` with:
   - Discord OAuth client setup
   - Authorization URL generation
   - Token exchange
   - User info fetching
-- [ ] Create tests for OAuth flow (mock responses)
-- [ ] Create `internal/auth/session.go` with:
+- [x] Create tests for OAuth flow (mock responses)
+- [x] Create `internal/auth/session.go` with:
   - Session token generation (secure random)
   - Session storage (in-memory or database-backed)
   - Session validation
   - Token expiry management
-- [ ] Add login/logout session handling
+- [x] Add login/logout session handling
 
 ### Step 3.4: Create Session Token Management
 - [ ] Create `internal/auth/session.go` with:
