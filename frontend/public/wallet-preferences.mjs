@@ -1,3 +1,4 @@
+import {copy} from './copy.mjs';
 import {apiRequest} from './api.mjs';
 
 const path = '/wallet/preferences';
@@ -28,7 +29,7 @@ export function createWalletPreferences({checkbox, status, setAutoClaim}) {
       setAutoClaim(preferences.auto_claim);
       checkbox.disabled = false;
     } catch {
-      if (!signal.aborted) status.textContent = 'Couldn’t load the automatic claiming preference. Reload to try again.';
+      if (!signal.aborted) status.textContent = copy.preferenceLoadFailed;
     } finally {
       if (request === controller) request = undefined;
     }
@@ -51,7 +52,7 @@ export function createWalletPreferences({checkbox, status, setAutoClaim}) {
     } catch {
       if (!signal.aborted) {
         checkbox.checked = false;
-        status.textContent = 'Couldn’t verify the saved preference. Automatic claiming is off for this page; reload to check.';
+        status.textContent = copy.preferenceSaveFailed;
       }
     } finally {
       if (request === controller) request = undefined;

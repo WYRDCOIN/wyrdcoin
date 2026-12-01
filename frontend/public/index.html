@@ -3,138 +3,105 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WYRDCOIN</title>
+  <title data-text="wyrdcoin"></title>
   <link rel="stylesheet" href="/modern-normalize.css">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/session.mjs"></script>
 </head>
 <body>
   <main>
-    <h1>WYRDCOIN wallet</h1>
-    <nav aria-label="Wallet navigation">
-      <a id="history-link" href="/history.html" hidden>Transaction history</a>
+    <h1 data-text="wyrdcoinWallet"></h1>
+    <nav data-label="walletNavigation">
+      <a id="history-link" href="/history.html" hidden data-text="transactionHistory"></a>
     </nav>
 
     <p id="session-status" role="status"></p>
-    <a id="sign-in" href="/api/auth/login" hidden>Sign in with Discord</a>
-    <button id="retry-session" type="button" hidden>Retry</button>
-    <noscript><p>Enable JavaScript to use the wallet.</p></noscript>
+    <a id="sign-in" href="/api/auth/login" hidden data-text="signInWithDiscord"></a>
+    <button id="retry-session" type="button" hidden data-text="retry"></button>
+    <noscript><p data-text="enableJavascriptToUseTheWallet">Enable JavaScript to use the wallet.</p></noscript>
 
     <div id="wallet-content" hidden>
-      <button id="sign-out" type="button">Sign out</button>
+      <button id="sign-out" type="button" data-text="signOut"></button>
       <section id="wallet-setup" aria-labelledby="setup-heading" hidden>
-        <h2 id="setup-heading">Set up your wallet</h2>
-        <p>Choose a wallet passphrase of at least 16 characters. Several unrelated words work well. Save it somewhere safe it cannot be recovered!</p>
-        <form id="enroll-wallet">
-          <fieldset class="passphrase-fields">
-            <legend>Wallet passphrase</legend>
-            <div class="passphrase-field">
-              <label for="new-passphrase">Passphrase</label>
-              <input id="new-passphrase" type="password" autocomplete="new-password" required minlength="16" maxlength="256" aria-describedby="passphrase-length">
-              <p class="field-feedback" id="passphrase-length" role="status">Use at least 16 characters.</p>
-            </div>
-            <div class="passphrase-field">
-              <label for="confirm-passphrase">Confirm passphrase</label>
-              <input id="confirm-passphrase" type="password" autocomplete="new-password" required minlength="16" maxlength="256" aria-describedby="passphrase-match">
-              <p class="field-feedback" id="passphrase-match" role="status">Enter the same passphrase again.</p>
-            </div>
-            <label class="passphrase-visibility">
-              <input type="checkbox" aria-controls="new-passphrase confirm-passphrase" data-passphrase-toggle>
-              Show both passphrases
-            </label>
-            <button type="submit">Create wallet</button>
-          </fieldset>
-        </form>
+        <h2 id="setup-heading" data-text="setUpYourWallet"></h2>
+        <p data-text="setupIntro"></p>
+        <button id="enroll-wallet" type="button" data-text="createWallet"></button>
       </section>
 
       <div id="wallet-overview" hidden>
         <section aria-labelledby="overview-heading">
-          <h2 id="overview-heading">Overview</h2>
+          <h2 id="overview-heading" data-text="overview"></h2>
+          <p>
+            <span id="wallet-lock-state" role="status" tabindex="-1"></span>
+            <button id="claim-queue-stop" type="button" hidden data-text="lockWallet"></button>
+          </p>
           <dl>
-            <dt>Account ID</dt>
+            <dt data-text="accountId"></dt>
             <dd id="wallet-account" data-wallet-data></dd>
-            <dt>Total funds</dt>
+            <dt data-text="totalFunds"></dt>
             <dd id="wallet-total" data-wallet-data></dd>
-            <dt>Available to spend</dt>
+            <dt data-text="availableToSpend"></dt>
             <dd id="wallet-balance" data-wallet-data></dd>
-            <dt>Incoming</dt>
+            <dt data-text="incoming"></dt>
             <dd id="wallet-incoming" data-wallet-data></dd>
           </dl>
-          <p>Incoming funds become spendable once your claim is confirmed.</p>
-          <section id="claim-queue" aria-label="Claim waiting funds">
-            <p><label><input id="claim-queue-auto" type="checkbox"> Automatically claim incoming funds while this wallet is unlocked</label></p>
+          <section id="claim-queue" aria-labelledby="incoming-heading">
+            <h3 id="incoming-heading" data-text="incomingTransfers"></h3>
+            <p><label><input id="claim-queue-auto" type="checkbox"> <span data-text="autoClaimPreference"></span></label></p>
             <p id="claim-queue-preference-status" role="status"></p>
-            <p id="claim-queue-status" role="status"></p>
-            <button id="claim-queue-stop" type="button" hidden>Stop claiming</button>
-          </section>
-          <p id="incoming-status" role="status"></p>
-          <ul id="incoming-entries" class="history-entries" aria-label="Incoming transfers"></ul>
-          <button id="incoming-more" type="button" hidden>Show incoming transfers</button>
-          <div id="wallet-claim">
-            <p id="claim-status" role="status" tabindex="-1"></p>
-            <div id="claim-review" hidden>
-              <h3 id="claim-heading" tabindex="-1">Review incoming claim</h3>
-              <dl>
-                <dt>Source reference</dt><dd id="claim-reference"></dd>
-                <dt>Amount</dt><dd id="claim-amount"></dd>
-                <dt>Expires</dt><dd id="claim-expiry"></dd>
-              </dl>
-              <p>Confirm to sign the claim on this device and publish it. If automatic claiming is enabled, this also lets the wallet claim other incoming funds until it locks.</p>
-              <form id="claim-unlock" autocomplete="off">
-                <fieldset id="claim-fields">
-                  <legend>Unlock wallet</legend>
-                  <label for="claim-passphrase">Wallet passphrase</label>
-                  <input id="claim-passphrase" type="password" required maxlength="256">
-                  <button type="submit">Claim</button>
-                </fieldset>
-              </form>
+            <p id="claim-queue-status" role="status" tabindex="-1"></p>
+            <div id="incoming-controls">
+              <button id="claim-all" type="button" disabled data-text="claimAll"></button>
+              <p id="incoming-status" role="status"></p>
+              <ul id="incoming-entries" class="history-entries" aria-labelledby="incoming-heading"></ul>
+              <button id="incoming-more" type="button" hidden data-text="showIncomingTransfers"></button>
             </div>
-            <button id="claim-cancel" type="button" hidden>Cancel claim</button>
-          </div>
+          </section>
         </section>
         <section id="wallet-send" aria-labelledby="send-heading">
-          <h2 id="send-heading">Send</h2>
+          <h2 id="send-heading" data-text="send"></h2>
           <form id="send-form">
             <fieldset id="send-fields" disabled>
               <div class="wallet-field">
-                <label for="send-recipient">Recipient account ID</label>
+                <label for="send-recipient" data-text="recipientAccountId"></label>
                 <input id="send-recipient" type="text" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="send-recipient-feedback">
-                <p class="field-feedback" id="send-recipient-feedback" role="status">Enter a recipient account ID.</p>
+                <p class="field-feedback" id="send-recipient-feedback" role="status" data-text="recipientHint"></p>
               </div>
               <div class="wallet-field">
-                <label for="send-amount">Amount</label>
+                <label for="send-amount" data-text="amount"></label>
                 <input id="send-amount" type="text" inputmode="numeric" required autocomplete="off" aria-describedby="send-amount-feedback">
-                <p class="field-feedback" id="send-amount-feedback" role="status">Enter a positive whole-number amount in raw units.</p>
+                <p class="field-feedback" id="send-amount-feedback" role="status" data-text="amountHint"></p>
               </div>
-              <button type="submit">Review transfer</button>
+              <button type="submit" data-text="send"></button>
             </fieldset>
           </form>
           <p id="send-status" role="status" tabindex="-1"></p>
-          <div id="send-review" hidden>
-            <h3 id="send-review-heading" tabindex="-1">Review transfer</h3>
-            <dl>
-              <dt>Recipient account ID</dt>
-              <dd id="send-review-recipient"></dd>
-              <dt>Amount</dt>
-              <dd id="send-review-amount"></dd>
-              <dt>Expires (UTC)</dt>
-              <dd id="send-review-expiry"></dd>
-            </dl>
-            <form id="send-unlock-form" autocomplete="off" hidden>
-              <fieldset id="send-unlock-fields" disabled>
-                <legend>Unlock wallet</legend>
-                <div class="wallet-field">
-                  <label for="send-passphrase">Wallet passphrase</label>
-                  <input id="send-passphrase" type="password" required maxlength="256">
-                </div>
-                <button type="submit">Confirm and send</button>
-              </fieldset>
-            </form>
-          </div>
-          <button id="send-cancel" type="button" hidden>Cancel</button>
+          <button id="send-cancel" type="button" hidden data-text="cancel"></button>
         </section>
       </div>
     </div>
   </main>
+  <dialog id="wallet-passphrase" aria-labelledby="passphrase-title" aria-describedby="passphrase-description">
+    <h2 id="passphrase-title"></h2>
+    <p id="passphrase-description"></p>
+    <form id="passphrase-form" autocomplete="off">
+      <div class="passphrase-field">
+        <label for="new-passphrase" data-text="walletPassphrase"></label>
+        <input id="new-passphrase" type="password" required minlength="16" maxlength="256" autofocus>
+        <p class="field-feedback" id="passphrase-length" role="status"></p>
+      </div>
+      <div id="passphrase-setup-fields" class="passphrase-field" hidden>
+        <label for="confirm-passphrase" data-text="confirmPassphrase"></label>
+        <input id="confirm-passphrase" type="password" autocomplete="new-password" required minlength="16" maxlength="256" aria-describedby="passphrase-match">
+        <p class="field-feedback" id="passphrase-match" role="status"></p>
+      </div>
+      <label class="passphrase-visibility">
+        <input type="checkbox" aria-controls="new-passphrase confirm-passphrase" data-passphrase-toggle>
+        <span data-text="showPassphrase"></span>
+      </label>
+      <button id="passphrase-action" type="submit"></button>
+      <button id="passphrase-cancel" type="button" data-text="cancel"></button>
+    </form>
+  </dialog>
 </body>
 </html>

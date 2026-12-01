@@ -115,6 +115,10 @@ function stateBlockHash(block, nextBalance, link) {
   return blake2b(message, {dkLen: 32});
 }
 
+export function validateRecipient(account) {
+  decodeAccount(account);
+}
+
 export function validateTransferTemplate(block, workRoot, review) {
   transferHash(block, workRoot, review);
 }

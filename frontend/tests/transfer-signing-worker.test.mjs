@@ -45,4 +45,21 @@ test('worker unlocks encrypted backups locally and returns only a signature or a
     assert.equal(request.passphrase, '');
   }
   assert.equal(closed, attempts.length + claimFixtures.length);
+
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+  const unlock = {operation: 'unlock-session', accountId: review.accountId, encryptedKey, passphrase};
+  await self.onmessage({data: unlock});
+  assert.deepEqual(replies.shift(), {unlocked: true});
+  assert.equal(unlock.passphrase, '');
+  const claim = claimFixtures[0];
+  await self.onmessage({data: {operation: 'session-claim', block: claim.block, workRoot: claim.root,
+    review: {accountId: claim.block.account, reference: claim.block.link, previous: claim.block.previous,
+      representative: claim.block.representative, amount: claim.amount, balance: claim.balance}}});
+  assert.equal(verify(Buffer.from(replies.shift(), 'hex'), Buffer.from(claim.hash, 'hex'), getPublicKey(key)), true);
+  const transfer = {operation: 'session-transfer', block, workRoot: block.previous, review};
+  await self.onmessage({data: transfer});
+  assert.equal(verify(Buffer.from(replies.shift(), 'hex'), Buffer.from(hash, 'hex'), getPublicKey(key)), true);
+  await self.onmessage({data: {...transfer, review: {...review, amount: '1'}}});
+  assert.deepEqual(replies.shift(), {error: 'amount-mismatch'});
+  assert.equal(closed, attempts.length + claimFixtures.length + 1);
 });

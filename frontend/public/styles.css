@@ -26,8 +26,19 @@ dd {
   margin: 0 0 0.75rem;
 }
 
-.passphrase-fields {
-  min-inline-size: 0;
+dialog {
+  box-sizing: border-box;
+  inline-size: min(30rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 2rem);
+  padding: 1rem;
+}
+
+dialog h2 {
+  margin-block-start: 0;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
 }
 
 #send-fields {

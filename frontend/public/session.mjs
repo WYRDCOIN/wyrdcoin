@@ -1,13 +1,14 @@
+import {copy, applyPageCopy} from './copy.mjs';
 import {apiRequest, sessionEvents} from './api.mjs';
-import {createClaimView} from './claim.mjs';
 import {createClaimQueue} from './claim-queue.mjs';
 import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollment-client.mjs';
 import {createHistoryView, fetchHistoryPage} from './history.mjs';
 import {createIncomingView, readWalletFunds} from './incoming.mjs';
-import {setupPassphraseValidation} from './passphrase-validation.mjs';
-import {setupPassphraseVisibility} from './passphrase-visibility.mjs';
+import {createPassphraseDialog} from './passphrase-dialog.mjs';
 import {createSendView} from './send.mjs';
 import {createWalletPreferences} from './wallet-preferences.mjs';
+
+applyPageCopy(document);
 
 const status = document.querySelector('#session-status');
 const signIn = document.querySelector('#sign-in');
@@ -15,15 +16,19 @@ const retry = document.querySelector('#retry-session');
 const wallet = document.querySelector('#wallet-content');
 const signOut = document.querySelector('#sign-out');
 const setup = document.querySelector('#wallet-setup');
-const form = document.querySelector('#enroll-wallet');
-const validatePassphrases = form ? setupPassphraseValidation(form) : null;
+const enrollButton = document.querySelector('#enroll-wallet');
+const dialog = document.querySelector('#wallet-passphrase');
+const requestPassphrase = dialog ? createPassphraseDialog(dialog) : null;
 const overview = document.querySelector('#wallet-overview');
 const walletAccount = document.querySelector('#wallet-account');
 const walletBalance = document.querySelector('#wallet-balance');
 const walletTotal = document.querySelector('#wallet-total');
 const walletIncoming = document.querySelector('#wallet-incoming');
-const claimSection = document.querySelector('#wallet-claim');
+const incomingControls = document.querySelector('#incoming-controls');
+const lockState = document.querySelector('#wallet-lock-state');
+const claimAll = document.querySelector('#claim-all');
 const queueSection = document.querySelector('#claim-queue');
+const lockButton = document.querySelector('#claim-queue-stop');
 const sendSection = document.querySelector('#wallet-send');
 const incomingList = document.querySelector('#incoming-entries');
 let walletOperation;
@@ -33,29 +38,27 @@ function beginOperation(kind) {
   if (walletOperation) return;
   walletOperation = kind;
   sendSection.inert = kind !== 'send';
-  incomingList.inert = kind !== 'claim';
-  claimSection.inert = kind !== 'claim';
+  incomingControls.inert = true;
   return () => {
     walletOperation = undefined;
     sendSection.inert = false;
-    incomingList.inert = false;
-    claimSection.inert = false;
+    incomingControls.inert = false;
   };
 }
 
 const claimQueue = queueSection ? createClaimQueue({
   status: document.querySelector('#claim-queue-status'),
-  stop: document.querySelector('#claim-queue-stop'),
+  stop: lockButton,
   beginOperation: () => beginOperation('queue'),
-  async refreshWallet(accountId, signal, checkHistory) {
-    const balance = await refreshAfterClaim(accountId, signal, checkHistory);
-    signal.throwIfAborted();
-    claimView.setAccount(accountId, balance);
+  refreshWallet: refreshAfterClaim,
+  requestPassphrase,
+  onLockChange(locked) {
+    const message = locked ? copy.walletLocked : copy.walletUnlocked;
+    if (lockState.textContent !== message) lockState.textContent = message;
   },
 }) : null;
-const claimView = claimSection ? createClaimView(claimSection, {
-  refreshWallet: refreshAfterClaim, beginOperation: () => beginOperation('claim'), claimBatch: claimQueue,
-}) : null;
+lockButton?.addEventListener('click', () => lockState.focus());
+claimAll?.addEventListener('click', () => claimQueue.requestClaim(undefined, claimAll));
 const preferences = queueSection ? createWalletPreferences({
   checkbox: document.querySelector('#claim-queue-auto'),
   status: document.querySelector('#claim-queue-preference-status'),
@@ -66,11 +69,12 @@ const incomingView = incomingMore ? createIncomingView({
   status: document.querySelector('#incoming-status'),
   list: incomingList,
   more: incomingMore,
-  reviewClaim: claimView?.prepare,
+  claimAll,
+  reviewClaim: claimQueue?.requestClaim,
 }) : null;
 incomingMore?.addEventListener('click', incomingView.loadMore);
 const sendView = sendSection ? createSendView(sendSection, {
-  refreshBalance, beginOperation: () => beginOperation('send'),
+  refreshBalance, claimQueue, requestPassphrase, beginOperation: () => beginOperation('send'),
 }) : null;
 const historyLink = document.querySelector('#history-link');
 const historyStatus = document.querySelector('#history-status');
@@ -89,7 +93,6 @@ function clearWallet() {
   if (overview) overview.hidden = true;
   historyView?.reset();
   incomingView?.reset();
-  claimView?.reset();
   claimQueue?.reset();
   preferences?.reset();
   sendView?.reset();
@@ -97,7 +100,6 @@ function clearWallet() {
     historyLink.hidden = true;
     historyLink.href = '/history.html';
   }
-  form?.reset();
   for (const field of wallet.querySelectorAll('[data-wallet-data]')) {
     field.replaceChildren();
   }
@@ -109,7 +111,7 @@ function showSignedOut() {
   clearWallet();
   retry.hidden = true;
   signIn.hidden = false;
-  status.textContent = 'You are signed out.';
+  status.textContent = copy.youAreSignedOut;
 }
 
 sessionEvents.addEventListener('signed-out', showSignedOut);
@@ -119,15 +121,17 @@ function renderFunds(account, expectedId) {
   walletTotal.textContent = total;
   walletBalance.textContent = balance;
   walletIncoming.textContent = incoming;
-  return {balance, hasIncoming: /[1-9]/.test(incoming)};
+  return {balance, incoming, hasIncoming: /[1-9]/.test(incoming)};
 }
 
 async function refreshBalance(accountId, signal) {
+  signal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
   const data = await apiRequest('/wallet', {signal});
   signal.throwIfAborted();
-  const {balance, hasIncoming} = renderFunds(data?.accounts?.[0], accountId);
-  incomingView.setAccount(accountId, hasIncoming);
-  claimView?.setAccount(accountId, balance);
+  const {balance, incoming, hasIncoming} = renderFunds(data?.accounts?.[0], accountId);
+  sendView.updateBalance(balance, incoming);
+  if (hasIncoming) await incomingView.refresh(accountId, signal, hasIncoming);
+  else incomingView.setAccount(accountId, hasIncoming);
   return balance;
 }
 
@@ -135,14 +139,14 @@ async function refreshAfterClaim(accountId, operationSignal, checkHistory) {
   const signal = AbortSignal.any([operationSignal, AbortSignal.timeout(15_000)]);
   const data = await apiRequest('/wallet', {signal});
   signal.throwIfAborted();
-  const {balance, hasIncoming} = renderFunds(data?.accounts?.[0], accountId);
+  const {balance, incoming, hasIncoming} = renderFunds(data?.accounts?.[0], accountId);
   const [incomingLoaded] = await Promise.all([
     incomingView.refresh(accountId, signal, hasIncoming),
     checkHistory ? fetchHistoryPage(accountId, '', signal) : undefined,
   ]);
   signal.throwIfAborted();
   if (!incomingLoaded) throw new Error('Could not refresh incoming transfers.');
-  sendView.updateBalance(balance);
+  sendView.updateBalance(balance, incoming);
   return balance;
 }
 
@@ -154,20 +158,20 @@ async function checkSession(setupMessage = '') {
   signIn.hidden = true;
   retry.hidden = true;
   clearWallet();
-  status.textContent = 'Checking your session…';
+  status.textContent = copy.checkingYourSession;
   let signedIn = false;
   try {
     await apiRequest('/auth/me', {signal});
     signal.throwIfAborted();
     signedIn = true;
     wallet.hidden = false;
-    status.textContent = 'Loading your wallet…';
+    status.textContent = copy.loadingYourWallet;
     const enrollment = await apiRequest(enrollmentPath, {signal});
     signal.throwIfAborted();
     if (typeof enrollment?.account_id !== 'string') throw new Error('Invalid enrollment response.');
     if (!enrollment.account_id) {
       if (setup) setup.hidden = false;
-      if (historyStatus) historyStatus.textContent = 'Set up your wallet on the dashboard first.';
+      if (historyStatus) historyStatus.textContent = copy.historyRequiresSetup;
       status.textContent = setupMessage;
       return;
     }
@@ -179,15 +183,15 @@ async function checkSession(setupMessage = '') {
       signal.throwIfAborted();
       const account = data?.accounts?.[0];
       if (!account) {
-        status.textContent = 'No wallet account was returned.';
+        status.textContent = copy.walletAccountMissing;
         retry.hidden = false;
         return;
       }
-      const {balance, hasIncoming} = renderFunds(account, enrollment.account_id);
+      const {balance, incoming, hasIncoming} = renderFunds(account, enrollment.account_id);
       walletAccount.textContent = account.id;
-      sendView.setAccount(account.id, balance);
-      incomingView.setAccount(account.id, hasIncoming);
-      claimView?.setAccount(account.id, balance);
+      sendView.setAccount(account.id, balance, incoming);
+      if (hasIncoming) void incomingView.refresh(account.id, signal, hasIncoming);
+      else incomingView.setAccount(account.id, hasIncoming);
       claimQueue?.setAccount(account.id);
       void preferences?.load(account.id);
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
@@ -199,44 +203,40 @@ async function checkSession(setupMessage = '') {
     if (signal.aborted || error.status === 401) return;
     const unavailable = error.name === 'APIError' && (error.status == null || [502, 503, 504].includes(error.status));
     if (historyStatus) historyStatus.textContent = '';
-    status.textContent = unavailable ? 'The wallet service is unavailable. Try again.'
-      : !signedIn ? 'Could not check your session. Try again.'
-      : historyStatus ? 'Could not load transaction history. Try again.' : 'Could not load your wallet. Try again.';
+    status.textContent = unavailable ? copy.serviceUnavailable
+      : !signedIn ? copy.sessionCheckFailed
+      : historyStatus ? copy.historyLoadFailed : copy.walletLoadFailed;
     retry.hidden = false;
   } finally {
     if (sessionCheck === check) sessionCheck = undefined;
   }
 }
 
-async function enroll(event) {
-  event.preventDefault();
+async function enroll() {
   if (enrolling) return;
   if (!globalThis.isSecureContext || typeof Worker !== 'function') {
-    status.textContent = 'Wallet setup requires HTTPS or localhost and a current browser.';
-    form.reset();
+    status.textContent = copy.setupBrowserRequired;
     return;
   }
-  if (!validatePassphrases()) {
-    form.reportValidity();
-    return;
-  }
-  let passphrase = document.querySelector('#new-passphrase').value;
+  let passphrase;
   const operation = new AbortController();
   enrolling = operation;
   const {signal} = operation;
-  const fields = form.querySelector('fieldset');
-  fields.disabled = true;
-  form.reset();
   let submitting = false;
-  status.textContent = 'Preparing your wallet…';
   try {
+    passphrase = await requestPassphrase({title: copy.setUpYourWallet, action: copy.createWallet, setup: true,
+      description: copy.setupDialogDescription}, signal);
+    signal.throwIfAborted();
+    if (!passphrase) return;
+    enrollButton.disabled = true;
+    status.textContent = copy.preparingYourWallet;
     const {challenge} = await apiRequest(`${enrollmentPath}/challenge`, {method: 'POST', signal});
     const pending = createEnrollmentPayload(passphrase, challenge, signal);
     passphrase = '';
     const payload = await pending;
     signal.throwIfAborted();
     submitting = true;
-    status.textContent = 'Saving your encrypted wallet backup…';
+    status.textContent = copy.savingYourEncryptedWalletBackup;
     await saveEnrollment(payload, signal);
     signal.throwIfAborted();
     await checkSession();
@@ -245,15 +245,15 @@ async function enroll(event) {
     if (submitting || error.status === 409) {
       // A lost response does not mean enrollment failed. Read status before
       // allowing another attempt, and never retry a write automatically.
-      await checkSession('No wallet was saved. Enter your passphrase to try again.');
+      await checkSession(copy.setupNotSaved);
     } else {
-      status.textContent = 'Could not prepare your wallet. Enter your passphrase to try again.';
+      status.textContent = copy.setupFailed;
     }
   } finally {
     passphrase = '';
     if (enrolling === operation) {
       enrolling = undefined;
-      fields.disabled = false;
+      enrollButton.disabled = false;
     }
   }
 }
@@ -263,20 +263,18 @@ async function logout() {
   signOut.disabled = true;
   sessionCheck?.abort();
   enrolling?.abort();
-  form?.reset();
   sendView?.reset();
-  claimView?.reset();
   claimQueue?.reset();
   preferences?.reset();
-  status.textContent = 'Signing out…';
+  status.textContent = copy.signingOut;
   try {
     await apiRequest('/auth/logout', {method: 'POST'});
     showSignedOut();
   } catch (error) {
     if (error.status !== 401) {
       status.textContent = sendView && !wallet.hidden && !overview.hidden
-        ? 'Could not confirm sign-out. Try again, or reload your wallet and check transaction history before sending.'
-        : 'Could not confirm sign-out. Try again.';
+        ? copy.signOutFailedWithWallet
+        : copy.signOutFailed;
     }
   } finally {
     signOut.disabled = false;
@@ -285,10 +283,7 @@ async function logout() {
 
 retry.addEventListener('click', () => checkSession());
 signOut.addEventListener('click', logout);
-if (form) {
-  setupPassphraseVisibility(form);
-  form.addEventListener('submit', enroll);
-}
+enrollButton?.addEventListener('click', enroll);
 window.addEventListener('pagehide', () => {
   sessionCheck?.abort();
   enrolling?.abort();

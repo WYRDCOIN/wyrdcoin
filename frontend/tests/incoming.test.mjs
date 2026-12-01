@@ -2,17 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createIncomingView, readWalletFunds} from '../public/incoming.mjs';
 
-function fixture() {
+function fixture(reviewClaim) {
   const element = () => ({
     textContent: '', children: [],
     append(...nodes) { this.children.push(...nodes); },
     replaceChildren() { this.children = []; },
+    addEventListener(event, listener) { this[event] = listener; },
+    setAttribute(name, value) { this[name] = value; },
   });
   const status = element();
   const list = {...element(), ownerDocument: {createElement: element}};
   const more = element();
-  const view = createIncomingView({status, list, more});
-  return {status, list, more, view};
+  const claimAll = element();
+  const view = createIncomingView({status, list, more, claimAll, reviewClaim});
+  return {status, list, more, claimAll, view};
 }
 
 test('reads exact server amounts and does not substitute zero for unknown incoming funds', () => {
@@ -68,11 +71,29 @@ test('confirmed zero incoming hides the list button without requesting details',
   assert.equal(more.hidden, false);
 });
 
+test('the incoming list enables Accept all and gives each row its own Accept action', async t => {
+  const entry = {reference: 'A'.repeat(64), amount: '900719925474099312345'};
+  t.mock.method(globalThis, 'fetch', async () => Response.json({account: 'owned', incoming: [entry], next: ''}));
+  let selected;
+  const {list, claimAll, view} = fixture(value => { selected = value; });
+  assert.equal(claimAll.disabled, true);
+  await view.refresh('owned', new AbortController().signal, true);
+  assert.equal(claimAll.disabled, false);
+  const button = list.children[0].children[1];
+  assert.equal(button.textContent, 'Accept');
+  assert.match(button['aria-label'], /^Accept /);
+  button.click();
+  assert.deepEqual(selected, entry);
+  view.reset();
+  assert.equal(claimAll.disabled, true);
+});
+
 test('empty incoming transfers are not reported as a failed read', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({account: 'owned', incoming: [], next: ''}));
-  const {status, more, view} = fixture();
+  const {status, more, claimAll, view} = fixture();
   view.setAccount('owned');
   await view.loadMore();
-  assert.equal(status.textContent, 'No confirmed incoming transfers.');
+  assert.equal(status.textContent, '');
+  assert.equal(claimAll.disabled, true);
   assert.equal(more.hidden, true);
 });

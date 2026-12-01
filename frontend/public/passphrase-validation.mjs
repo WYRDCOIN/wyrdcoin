@@ -1,3 +1,4 @@
+import {copy} from './copy.mjs';
 export function setupPassphraseValidation(form) {
   const passphrase = form.querySelector('#new-passphrase');
   const confirmation = form.querySelector('#confirm-passphrase');
@@ -15,15 +16,15 @@ export function setupPassphraseValidation(form) {
     const lengthOK = value.length >= minLength && value.length <= maxLength;
     const matches = repeated !== '' && repeated === value;
     const mismatch = repeated !== '' && !matches;
-    const mismatchMessage = 'Passphrases do not match.';
+    const mismatchMessage = copy.passphrasesDoNotMatch;
     // HTML handles required and length constraints; add the cross-field rule
     // to the same native validation so it can block submission and focus the field.
     confirmation.setCustomValidity(mismatch ? mismatchMessage : '');
-    show(lengthStatus, lengthOK ? 'Length requirement met.'
-      : value.length > maxLength ? `Use no more than ${maxLength} characters.`
-      : value ? `Too short — use at least ${minLength} characters.` : `Use at least ${minLength} characters.`, lengthOK);
-    show(matchStatus, matches ? 'Passphrases match.'
-      : mismatch ? mismatchMessage : 'Enter the same passphrase again.', matches);
+    show(lengthStatus, lengthOK ? copy.lengthRequirementMet
+      : value.length > maxLength ? copy.useNoMoreThanCharacters(maxLength)
+      : value ? copy.tooShortUseAtLeastCharacters(minLength) : copy.useAtLeastCharacters(minLength), lengthOK);
+    show(matchStatus, matches ? copy.passphrasesMatch
+      : mismatch ? mismatchMessage : copy.enterTheSamePassphraseAgain, matches);
     return lengthOK && matches;
   }
 

@@ -41,15 +41,18 @@ async function openSession(request) {
 self.onmessage = async ({data: request}) => {
   if (opening) return;
   if (!session && request.operation === 'unlock-session') return openSession(request);
-  if (session || request.operation === 'session-claim') {
-    if (!session || Date.now() >= session.deadline || request.operation !== 'session-claim' ||
+  const sessionClaim = request.operation === 'session-claim';
+  const sessionTransfer = request.operation === 'session-transfer';
+  if (session || sessionClaim || sessionTransfer) {
+    if (!session || Date.now() >= session.deadline || (!sessionClaim && !sessionTransfer) ||
         request.review?.accountId !== session.accountId) {
       self.postMessage({error: 'session-locked'});
       closeSession();
       return;
     }
     try {
-      self.postMessage(signReviewedClaim(session.key, request.block, request.workRoot, request.review));
+      const sign = sessionClaim ? signReviewedClaim : signReviewedTransfer;
+      self.postMessage(sign(session.key, request.block, request.workRoot, request.review));
     } catch (error) {
       self.postMessage(errorReply(error));
       closeSession();

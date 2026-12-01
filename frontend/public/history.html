@@ -3,27 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Transaction history | WYRDCOIN</title>
+  <title data-text="transactionHistoryWyrdcoin"></title>
   <link rel="stylesheet" href="/modern-normalize.css">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/session.mjs"></script>
 </head>
 <body>
   <main>
-    <h1>Transaction history</h1>
-    <nav aria-label="Wallet navigation">
-      <a href="/">Back to wallet</a>
+    <h1 data-text="transactionHistory"></h1>
+    <nav data-label="walletNavigation">
+      <a href="/" data-text="backToWallet"></a>
     </nav>
     <p id="session-status" role="status"></p>
-    <a id="sign-in" href="/api/auth/login" hidden>Sign in with Discord</a>
-    <button id="retry-session" type="button" hidden>Retry</button>
-    <noscript><p>Enable JavaScript to use transaction history.</p></noscript>
+    <a id="sign-in" href="/api/auth/login" hidden data-text="signInWithDiscord"></a>
+    <button id="retry-session" type="button" hidden data-text="retry"></button>
+    <noscript><p data-text="enableJavascriptToUseTransactionHistory">Enable JavaScript to use transaction history.</p></noscript>
 
     <div id="wallet-content" hidden>
-      <button id="sign-out" type="button">Sign out</button>
-      <ol id="history-entries" class="history-entries" aria-label="Transactions" hidden></ol>
+      <button id="sign-out" type="button" data-text="signOut"></button>
+      <ol id="history-entries" class="history-entries" data-label="transactions" hidden></ol>
       <p id="history-status" role="status"></p>
-      <button id="history-more" type="button" aria-controls="history-entries" aria-describedby="history-status" hidden>Load older transactions</button>
+      <button id="history-more" type="button" aria-controls="history-entries" aria-describedby="history-status" hidden data-text="loadOlderTransactions"></button>
     </div>
   </main>
 </body>

@@ -1,3 +1,4 @@
+import {copy} from './copy.mjs';
 import {apiRequest} from './api.mjs';
 
 export function historyAccount(search) {
@@ -12,9 +13,9 @@ export function historyTimestamp(seconds) {
 }
 
 export function confirmationLabel(confirmed) {
-  if (confirmed === 'true') return 'Confirmed';
-  if (confirmed === 'false') return 'Unconfirmed';
-  return 'Unknown';
+  if (confirmed === 'true') return copy.confirmed;
+  if (confirmed === 'false') return copy.unconfirmed;
+  return copy.unknown;
 }
 
 function renderTransaction(document, entry) {
@@ -32,17 +33,17 @@ function renderTransaction(document, entry) {
   }
 
   const timestamp = historyTimestamp(entry?.timestamp);
-  let time = 'Unknown';
+  let time = copy.unknown;
   if (timestamp) {
     time = document.createElement('time');
     time.dateTime = timestamp;
-    time.textContent = timestamp.replace('T', ' ').replace('.000Z', ' UTC');
+    time.textContent = timestamp.replace('T', ' ').replace('.000Z', copy.utc);
   }
 
-  field('Counterparty', typeof entry?.account === 'string' && entry.account ? entry.account : 'Unknown');
-  field('Amount', typeof entry?.amount === 'string' && entry.amount ? entry.amount : 'Unknown');
-  field('Timestamp', time);
-  field('Confirmation', confirmationLabel(entry?.confirmed));
+  field(copy.counterparty, typeof entry?.account === 'string' && entry.account ? entry.account : copy.unknown);
+  field(copy.amount, typeof entry?.amount === 'string' && entry.amount ? entry.amount : copy.unknown);
+  field(copy.timestamp, time);
+  field(copy.confirmation, confirmationLabel(entry?.confirmed));
   return row;
 }
 
@@ -79,25 +80,25 @@ export function createHistoryView({status, list, more}) {
     reset();
     const account = historyAccount(search);
     if (!account) {
-      status.textContent = 'Open transaction history from your wallet dashboard to choose an account.';
+      status.textContent = copy.historyAccountMissing;
       return;
     }
     const view = {account, next: ''};
     current = view;
-    status.textContent = 'Loading transactions…';
+    status.textContent = copy.loadingTransactions;
     let page;
     try {
       page = await fetchHistoryPage(account, '', signal);
     } catch (error) {
       if (current !== view || signal.aborted || error.status !== 404) throw error;
-      status.textContent = 'This account is not available. Go back to your wallet and open its transaction history.';
+      status.textContent = copy.historyAccountUnavailable;
       return;
     }
     if (current !== view) return;
     appendEntries(page.entries);
     view.next = page.next;
     more.hidden = !view.next;
-    status.textContent = page.entries.length ? '' : view.next ? 'No transactions on this page.' : 'No transactions yet.';
+    status.textContent = page.entries.length ? '' : view.next ? copy.noTransactionsOnThisPage : copy.noTransactionsYet;
   }
 
   async function loadOlder() {
@@ -106,18 +107,18 @@ export function createHistoryView({status, list, more}) {
     const request = new AbortController();
     view.olderRequest = request;
     more.disabled = true;
-    status.textContent = 'Loading older transactions…';
+    status.textContent = copy.loadingOlderTransactions;
     try {
       const page = await fetchHistoryPage(view.account, view.next, request.signal);
       if (current !== view) return;
       appendEntries(page.entries);
       view.next = page.next;
       const count = page.entries.length;
-      const message = count === 1 ? 'Loaded 1 older transaction.' : `Loaded ${count} older transactions.`;
-      status.textContent = view.next ? message : `${message} No more transactions.`;
+      const message = count === 1 ? copy.loaded1OlderTransaction : copy.loadedOlderTransactions(count);
+      status.textContent = view.next ? message : copy.noMoreTransactions(message);
     } catch (error) {
       if (current !== view || request.signal.aborted || error.status === 401) return;
-      status.textContent = 'Could not load older transactions. Use “Load older transactions” to retry.';
+      status.textContent = copy.historyPaginationFailed;
     } finally {
       if (current === view) {
         view.olderRequest = undefined;

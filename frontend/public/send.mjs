@@ -1,60 +1,61 @@
+import {copy} from './copy.mjs';
 import {apiRequest} from './api.mjs';
 import {enrollmentPath} from './enrollment-client.mjs';
 import {signTransferLocally} from './transfer-signing-client.mjs';
 import {generateWorkLocally} from './transfer-work-client.mjs';
 import {isWorkThreshold} from './transfer-work.mjs';
-import {validateTransferTemplate} from './wallet-signing.mjs';
+import {validateRecipient, validateTransferTemplate} from './wallet-signing.mjs';
 
 const SIGNING_TIMEOUT_MS = 60_000;
 const SUBMIT_TIMEOUT_MS = 30_000;
 const signingMessages = {
-  'sender-mismatch': 'The sender changed. Reload your wallet and review again.',
-  'recipient-mismatch': 'The recipient changed. Check the account ID and review again.',
-  'amount-mismatch': 'The amounts don’t match. Reload your wallet and review again.',
-  'invalid-template': 'Couldn’t verify transfer details. Review a new transfer.',
-  'invalid-backup': 'Wallet backup is unreadable. Reload or contact support.',
-  'unsupported-backup': 'Reload to get the latest wallet version.',
-  'backup-unlock-failed': 'Couldn’t unlock wallet. Check your passphrase.',
-  'key-mismatch': 'Backup belongs to another account. Reload or contact support.',
-  'worker-unavailable': 'Couldn’t unlock wallet. Reload or try another browser.',
+  'sender-mismatch': copy.senderMismatch,
+  'recipient-mismatch': copy.recipientMismatch,
+  'amount-mismatch': copy.amountMismatch,
+  'invalid-template': copy.invalidTransferTemplate,
+  'invalid-backup': copy.invalidBackup,
+  'unsupported-backup': copy.unsupportedBackup,
+  'backup-unlock-failed': copy.wrongPassphrase,
+  'key-mismatch': copy.backupAccountMismatch,
+  'worker-unavailable': copy.signingWorkerUnavailable,
 };
 
 function signingMessage(code) {
   return typeof code === 'string' && Object.hasOwn(signingMessages, code)
     ? signingMessages[code]
-    : 'Couldn’t unlock wallet. Try again or reload.';
+    : copy.unlockFailed;
 }
 
-const rateLimitMessage = 'Too many requests. Try again shortly.';
-const unfundedSenderMessage = 'This wallet has no funds yet.';
-const expiredMessage = 'Transfer expired. Review a new one.';
-const prepareFailureMessage = 'Couldn’t prepare transfer. Try again.';
+const rateLimitMessage = copy.rateLimited;
+const unfundedSenderMessage = copy.unfundedSender;
+const expiredMessage = copy.transferExpired;
+const prepareFailureMessage = copy.transferPrepareFailed;
 
 function prepareRequestMessage(error) {
   const message = error.message.trim();
   if ([400, 404].includes(error.status) && /\baccount (?:not found|could not be found|was not found)\.?$/i.test(message)) {
     if (/^get transfer (?:account info|balance):/i.test(message)) return unfundedSenderMessage;
-    return 'Account not found. Check the account IDs.';
+    return copy.accountNotFound;
   }
   if (error.status === 400) {
-    if (/^invalid recipient\b/i.test(message)) return 'Invalid recipient account ID.';
-    if (/^amount must be\b/i.test(message)) return 'Enter a positive whole-number amount in raw units.';
+    if (/^invalid recipient\b/i.test(message)) return copy.invalidRecipientAccountId;
+    if (/^amount must be\b/i.test(message)) return copy.amountHint;
     if (message === 'the sending account has not received funds on this network') return unfundedSenderMessage;
-    if (message === 'insufficient balance') return 'Not enough funds. Enter a smaller amount.';
-    if (message === 'account does not belong to authenticated user') return 'Account changed. Reload your wallet.';
+    if (message === 'insufficient balance') return copy.insufficientFunds;
+    if (message === 'account does not belong to authenticated user') return copy.accountChanged;
   }
   if (error.status === 429) return rateLimitMessage;
-  if (error.status == null && error.name === 'APIError') return 'Couldn’t connect. Check your connection.';
+  if (error.status == null && error.name === 'APIError') return copy.connectionFailed;
   return prepareFailureMessage;
 }
 
 function backupRequestMessage(status) {
   if (status === 429) return rateLimitMessage;
-  if (status == null) return 'Couldn’t connect. Check your connection.';
-  return 'Couldn’t load wallet backup. Try again.';
+  if (status == null) return copy.connectionFailed;
+  return copy.backupReadFailed;
 }
 
-export function createSendView(section, {refreshBalance, beginOperation = () => () => {}} = {}) {
+export function createSendView(section, {refreshBalance, claimQueue, requestPassphrase, beginOperation = () => () => {}} = {}) {
   const get = id => section.querySelector(`#send-${id}`);
   const form = get('form');
   const fields = get('fields');
@@ -63,15 +64,9 @@ export function createSendView(section, {refreshBalance, beginOperation = () => 
   const recipientFeedback = get('recipient-feedback');
   const amountFeedback = get('amount-feedback');
   const status = get('status');
-  const review = get('review');
-  const reviewRecipient = get('review-recipient');
-  const reviewAmount = get('review-amount');
-  const reviewExpiry = get('review-expiry');
   const cancelButton = get('cancel');
-  const unlockForm = get('unlock-form');
-  const unlockFields = get('unlock-fields');
-  const passphraseInput = get('passphrase');
-  let accountId, balance, pending, intent, expiryTimer;
+  let accountId, balance, incoming, pending, expiryTimer, unlocked;
+  let funding = false;
   let submitting = false;
   let needsReload = false;
   let releaseOperation;
@@ -91,13 +86,13 @@ export function createSendView(section, {refreshBalance, beginOperation = () => 
     const amount = amountValue.trim();
     const recipientEntered = recipient !== '';
     const amountValid = /^\d+$/.test(amount) && /[1-9]/.test(amount);
-    const recipientHint = 'Enter a recipient account ID.';
-    const amountHint = 'Enter a positive whole-number amount in raw units.';
+    const recipientHint = copy.recipientHint;
+    const amountHint = copy.amountHint;
     recipientInput.setCustomValidity(recipientValue && !recipientEntered ? recipientHint : '');
     amountInput.setCustomValidity(amountValue && !amountValid ? amountHint : '');
     // The server checks whether the recipient is valid and whether funds are available.
-    showFeedback(recipientFeedback, recipientEntered ? 'Recipient entered.' : recipientHint, recipientEntered);
-    showFeedback(amountFeedback, amountValid ? 'Amount format is valid.' : amountHint, amountValid);
+    showFeedback(recipientFeedback, recipientEntered ? copy.recipientEntered : recipientHint, recipientEntered);
+    showFeedback(amountFeedback, amountValid ? copy.amountValid : amountHint, amountValid);
     return recipientEntered && amountValid ? {recipient, amount} : null;
   }
 
@@ -106,32 +101,36 @@ export function createSendView(section, {refreshBalance, beginOperation = () => 
   }
 
   function render() {
-    form.hidden = Boolean(intent);
-    fields.disabled = !accountId || needsReload || Boolean(pending || intent);
-    review.hidden = !intent;
-    cancelButton.hidden = submitting || (!pending && !intent);
-    reviewRecipient.textContent = intent?.recipient ?? '';
-    reviewAmount.textContent = intent?.amount ?? '';
-    reviewExpiry.textContent = intent?.expiry ?? '';
-    unlockForm.hidden = !intent || Boolean(intent.signed);
-    unlockFields.disabled = Boolean(pending) || unlockForm.hidden;
+    fields.disabled = !accountId || needsReload || Boolean(pending);
+    cancelButton.hidden = submitting || !pending;
+  }
+
+  function lock() {
+    const previous = unlocked;
+    unlocked = undefined;
+    previous?.lock();
   }
 
   function discard() {
+    lock();
+    funding = false;
     pending?.abort();
     pending = undefined;
-    intent = undefined;
     submitting = false;
     clearTimeout(expiryTimer);
     release();
-    passphraseInput.value = '';
     status.textContent = '';
     render();
   }
 
-  function setAccount(id, rawBalance) {
-    accountId = id;
+  function updateBalance(rawBalance, rawIncoming) {
     balance = rawBalance;
+    incoming = rawIncoming;
+  }
+
+  function setAccount(id, rawBalance, rawIncoming) {
+    accountId = id;
+    updateBalance(rawBalance, rawIncoming);
     needsReload = false;
     form.reset();
     discard();
@@ -143,224 +142,293 @@ export function createSendView(section, {refreshBalance, beginOperation = () => 
     recipientInput.focus();
   }
 
-  async function prepare(event) {
+  async function send(event) {
     event.preventDefault();
-    if (!accountId || needsReload || pending || intent) return;
+    if (!accountId || needsReload || pending) return;
     const draft = refreshValidation();
     if (!draft) {
       form.reportValidity();
       return;
     }
     const {recipient, amount} = draft;
+    if (incoming != null && BigInt(amount) > BigInt(balance) + BigInt(incoming)) {
+      status.textContent = copy.insufficientFunds;
+      return;
+    }
     releaseOperation = beginOperation();
     if (!releaseOperation) return;
+    const shortfall = claimQueue && incoming != null && BigInt(amount) > BigInt(balance);
+    if (shortfall) {
+      try {
+        validateRecipient(recipient);
+      } catch {
+        release();
+        status.textContent = copy.invalidRecipientAccountId;
+        return;
+      }
+    }
 
     const operation = new AbortController();
-    pending = operation;
     const {signal} = operation;
-    status.textContent = 'Preparing transfer…';
+    const sender = accountId;
+    pending = operation;
+    let passphrase, timer, transfer, signing, canceledPrompt;
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      passphrase = '';
+    }, {once: true});
+    status.textContent = '';
     render();
     try {
-      const prepared = await apiRequest(`/wallet/${encodeURIComponent(accountId)}/transfer/prepare`, {
+      if (!shortfall) {
+        transfer = await prepareDraft(sender, draft, signal);
+        signal.throwIfAborted();
+        if (!transfer) return;
+      }
+      if (!globalThis.isSecureContext || typeof Worker !== 'function') {
+        status.textContent = copy.sendBrowserRequired;
+        return;
+      }
+
+      status.textContent = '';
+      // The one unlock prompt authorizes this exact draft, including any funding step.
+      passphrase = await requestPassphrase({title: copy.unlockWallet,
+        description: shortfall ? copy.fundingUnlockDescription(amount, recipient) : copy.sendUnlockDescription(amount, recipient),
+        action: shortfall ? copy.acceptAndSend : copy.confirmAndSend}, signal);
+      signal.throwIfAborted();
+      if (!passphrase) {
+        canceledPrompt = true;
+        status.textContent = copy.transferCanceled;
+        return;
+      }
+      if (transfer && Date.now() >= transfer.deadline) return expire();
+      timer = setTimeout(() => {
+        discard();
+        status.textContent = copy.sendUnlockTimedOut;
+        recipientInput.focus();
+      }, SIGNING_TIMEOUT_MS);
+      status.textContent = copy.unlockingWallet;
+      let backup;
+      try {
+        backup = await apiRequest(enrollmentPath, {signal});
+        signal.throwIfAborted();
+      } catch (error) {
+        if (!signal.aborted && error.status !== 401) status.textContent = backupRequestMessage(error.status);
+        return;
+      }
+      if (transfer && Date.now() >= transfer.deadline) return expire();
+      if (typeof backup?.account_id !== 'string') {
+        status.textContent = copy.backupReadFailed;
+        return;
+      }
+      if (backup.account_id !== sender) {
+        status.textContent = copy.senderAccountChanged;
+        return;
+      }
+      if (backup.encrypted_key == null) {
+        status.textContent = copy.sendBackupMissing;
+        return;
+      }
+      if (shortfall || claimQueue?.autoClaimEnabled()) {
+        const opening = claimQueue.unlockForSend(sender, backup.encrypted_key, passphrase, signal);
+        passphrase = '';
+        const opened = await opening;
+        if (signal.aborted) return opened.lock();
+        unlocked = opened;
+      } else {
+        const {prepared, details} = transfer;
+        signing = signTransferLocally({encryptedKey: backup.encrypted_key, passphrase,
+          block: prepared.block, workRoot: prepared.work_root, review: details}, signal);
+        passphrase = '';
+      }
+      const local = unlocked ? AbortSignal.any([signal, unlocked.signal]) : signal;
+      local.throwIfAborted();
+      if (shortfall) {
+        clearTimeout(timer);
+        transfer = await fundTransfer(sender, draft, signal, local);
+        signal.throwIfAborted();
+        if (!transfer) return;
+        funding = false;
+        local.throwIfAborted();
+      }
+      const {prepared, details, deadline} = transfer;
+      const {block, work_root: root, work_threshold: threshold} = prepared;
+      const signature = await (signing ?? unlocked.signer.signTransfer(block, root, details));
+      local.throwIfAborted();
+      if (Date.now() >= deadline) return expire();
+      clearTimeout(timer);
+      status.textContent = copy.gettingTransferReady;
+      status.focus();
+      let work;
+      try {
+        work = await generateWorkLocally(root, threshold, local);
+        local.throwIfAborted();
+      } catch {
+        if (signal.aborted) return;
+        if (Date.now() >= deadline) return expire();
+        status.textContent = copy.transferWorkFailed;
+        return;
+      }
+      if (Date.now() >= deadline) return expire();
+      await submitTransfer(sender, prepared, signature, work, signal);
+    } catch (error) {
+      if (!signal.aborted && error.status !== 401) {
+        status.textContent = funding ? copy.fundingStopped : signingMessage(error.code);
+      }
+    } finally {
+      clearTimeout(timer);
+      passphrase = '';
+      if (pending === operation) {
+        clearTimeout(expiryTimer);
+        pending = undefined;
+        funding = submitting = false;
+        lock();
+        if (!needsReload) release();
+        render();
+        if (canceledPrompt) recipientInput.focus();
+      }
+    }
+  }
+
+  async function prepareDraft(sender, {recipient, amount}, signal, previous) {
+    status.textContent = copy.preparingTransfer;
+    try {
+      const prepared = await apiRequest(`/wallet/${encodeURIComponent(sender)}/transfer/prepare`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({recipient, amount}),
         signal,
       });
       signal.throwIfAborted();
-      const expiry = typeof prepared?.expires_at === 'string' ? Date.parse(prepared.expires_at) : NaN;
-      if (typeof prepared?.transfer_id !== 'string' || !prepared.transfer_id || !Number.isFinite(expiry) || !isWorkThreshold(prepared.work_threshold)) {
+      const deadline = typeof prepared?.expires_at === 'string' ? Date.parse(prepared.expires_at) : NaN;
+      if (typeof prepared?.transfer_id !== 'string' || !prepared.transfer_id || !Number.isFinite(deadline) || !isWorkThreshold(prepared.work_threshold)) {
         status.textContent = prepareFailureMessage;
         return;
       }
-      if (expiry <= Date.now()) {
+      if (deadline <= Date.now()) {
         status.textContent = expiredMessage;
         return;
       }
-      intent = {prepared, recipient, amount, expiry: new Date(expiry).toISOString(), deadline: expiry};
-      expiryTimer = setTimeout(expire, Math.min(expiry - Date.now(), 2_147_483_647));
-      status.textContent = '';
-    } catch (error) {
-      if (signal.aborted || error.status === 401) return;
-      status.textContent = prepareRequestMessage(error);
-    } finally {
-      if (pending === operation) {
-        pending = undefined;
-        render();
-        if (intent) get('review-heading').focus();
-        else release();
+      const details = {accountId: sender, recipient, amount, balance};
+      validateTransferTemplate(prepared.block, prepared.work_root, details);
+      if (previous && prepared.block.previous.toUpperCase() !== previous.toUpperCase()) {
+        status.textContent = copy.fundingFrontierChanged;
+        needsReload = true;
+        return;
       }
+      expiryTimer = setTimeout(expire, Math.min(deadline - Date.now(), 2_147_483_647));
+      return {prepared, details, deadline};
+    } catch (error) {
+      if (signal.aborted) throw error;
+      if (error.status !== 401) status.textContent = error.code ? signingMessage(error.code) : prepareRequestMessage(error);
     }
   }
 
-  async function signTransfer(event) {
-    event.preventDefault();
-    if (!intent || pending || intent.signed || !passphraseInput.value) return;
-    if (Date.now() >= intent.deadline) return expire();
-
-    const current = intent;
-    const {block, work_root: workRoot, work_threshold: workThreshold} = current.prepared;
-    const details = {accountId, recipient: current.recipient, amount: current.amount, balance};
-    try {
-      validateTransferTemplate(block, workRoot, details);
-    } catch (error) {
-      discard();
-      status.textContent = signingMessage(error.code);
-      recipientInput.focus();
-      return;
-    }
-    if (!globalThis.isSecureContext || typeof Worker !== 'function') {
-      passphraseInput.value = '';
-      status.textContent = 'Use HTTPS or localhost and a current browser to send.';
-      return;
-    }
-
-    let passphrase = passphraseInput.value;
-    passphraseInput.value = '';
-    const operation = new AbortController();
-    const {signal} = operation;
-    pending = operation;
-    const timer = setTimeout(() => {
-      operation.abort();
-      if (pending !== operation) return;
-      pending = undefined;
-      if (Date.now() >= current.deadline) return expire();
-      status.textContent = 'Unlock timed out. Enter your passphrase again.';
-      render();
-      passphraseInput.focus();
-    }, SIGNING_TIMEOUT_MS);
-    signal.addEventListener('abort', () => {
-      clearTimeout(timer);
-      passphrase = '';
-    }, {once: true});
-    status.textContent = 'Unlocking wallet…';
+  async function fundTransfer(sender, draft, signal, local) {
+    const target = BigInt(draft.amount);
+    funding = true;
+    status.textContent = copy.fundingInProgress;
     render();
-    try {
-      const backup = await apiRequest(enrollmentPath, {signal});
-      signal.throwIfAborted();
-      if (Date.now() >= current.deadline) return expire();
-      if (typeof backup?.account_id !== 'string') {
-        status.textContent = 'Couldn’t load wallet backup. Try again.';
-        return;
-      }
-      if (backup.account_id !== details.accountId) {
-        status.textContent = 'Account changed. Reload your wallet and review again.';
-        return;
-      }
-      if (backup.encrypted_key == null) {
-        status.textContent = 'No wallet backup. Sending is unavailable.';
-        return;
-      }
-      const signing = signTransferLocally({encryptedKey: backup.encrypted_key, passphrase, block, workRoot, review: details}, signal);
-      passphrase = '';
-      const signature = await signing;
-      signal.throwIfAborted();
-      if (Date.now() >= current.deadline) return expire();
-      clearTimeout(timer);
-      current.signed = true;
-      status.textContent = 'Getting transfer ready…';
-      render();
-      get('review-heading').focus();
-      let work;
-      try {
-        work = await generateWorkLocally(workRoot, workThreshold, signal);
-        signal.throwIfAborted();
-      } catch {
-        if (signal.aborted) return;
-        if (Date.now() >= current.deadline) return expire();
-        discard();
-        status.textContent = 'Couldn’t get transfer ready. Review a new one.';
-        recipientInput.focus();
-        return;
-      }
-      if (Date.now() >= current.deadline) return expire();
-      await submitTransfer(details.accountId, current.prepared.transfer_id, signature, work, signal);
-    } catch (error) {
-      if (signal.aborted || error.status === 401) return;
-      status.textContent = error.name === 'APIError' ? backupRequestMessage(error.status) : signingMessage(error.code);
-    } finally {
-      clearTimeout(timer);
-      passphrase = '';
-      if (pending === operation) {
-        pending = undefined;
-        render();
-        if (!current.signed) passphraseInput.focus();
-      }
+    const result = await claimQueue.claimForSend(sender, signal, target);
+    signal.throwIfAborted();
+    if (!result?.reached || local.aborted) {
+      needsReload = Boolean(result?.needsReload);
+      status.textContent = copy.fundingStopped;
+      return;
     }
+    balance = result.balance;
+    // Acceptance is not confirmation. Wait for the dashboard's confirmed
+    // balance rather than treating the last accepted claim as spendable.
+    status.textContent = copy.waitingForClaimConfirmation;
+    while (BigInt(balance) < target) {
+      await new Promise(resolve => setTimeout(resolve, 2_000));
+      local.throwIfAborted();
+      balance = await refreshBalance(sender, local);
+      local.throwIfAborted();
+    }
+    return prepareDraft(sender, draft, local, result.previous);
   }
 
-  async function submitTransfer(sender, transferID, signature, work, signal) {
+  async function submitTransfer(sender, prepared, signature, work, signal) {
     // Once the POST starts, expiry and cancellation must not imply it was undone.
     clearTimeout(expiryTimer);
     submitting = true;
-    status.textContent = 'Sending…';
+    status.textContent = copy.sending;
     render();
     status.focus();
     try {
       const result = await apiRequest(`/wallet/${encodeURIComponent(sender)}/transfer`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({transfer_id: transferID, signature, work}),
+        body: JSON.stringify({transfer_id: prepared.transfer_id, signature, work}),
         signal: AbortSignal.any([signal, AbortSignal.timeout(SUBMIT_TIMEOUT_MS)]),
       });
       signal.throwIfAborted();
       if (typeof result?.hash !== 'string' || !/^[a-f\d]{64}$/i.test(result.hash)) {
         throw new Error('Invalid transfer response.');
       }
-      const accepted = `Transfer accepted. Reference: ${result.hash}.`;
+      const accepted = copy.transferAcceptedReference(result.hash);
       form.reset();
-      status.textContent = `${accepted} Refreshing balance…`;
+      status.textContent = copy.refreshingBalance(accepted);
+      let keepUnlock = false;
       try {
-        const updated = await refreshBalance(sender, signal);
+        balance = await refreshBalance(sender, signal);
         signal.throwIfAborted();
-        balance = updated;
         status.textContent = accepted;
+        if (unlocked && !unlocked.signal.aborted && claimQueue.autoClaimEnabled()) {
+          // The refresh may still show a confirmed balance from before the send.
+          // Anchor the first claim to the accepted send's frontier and balance.
+          const claims = await claimQueue.afterSend(sender, signal, {previous: result.hash, balance: prepared.block.balance});
+          signal.throwIfAborted();
+          needsReload = Boolean(claims?.needsReload);
+          keepUnlock = !needsReload;
+        }
       } catch {
         if (signal.aborted) return;
         needsReload = true;
-        status.textContent = `${accepted} Reload your wallet to update the balance.`;
+        status.textContent = copy.transferRefreshFailed(accepted);
+      } finally {
+        if (!signal.aborted && keepUnlock) unlocked = undefined; // Queue now owns the remaining unlock.
       }
     } catch (error) {
       if (signal.aborted || error.status === 401) return;
       if (error.status === 409) {
-        status.textContent = 'Transfer expired or is no longer valid. Review a new one.';
+        status.textContent = copy.invalidTransferIntent;
       } else if (error.status === 400 && /transfer intent is stale/i.test(error.message)) {
         needsReload = true;
-        status.textContent = 'Wallet changed. Reload and review a new transfer.';
+        status.textContent = copy.staleTransferIntent;
       } else if (error.status === 429) {
         status.textContent = rateLimitMessage;
       } else if (error.status === 400) {
-        status.textContent = 'Transfer rejected. Review a new one.';
+        status.textContent = copy.transferRejected;
       } else {
         needsReload = true;
-        status.textContent = 'Transfer status unknown. Reload and check your balance and transaction history before sending again.';
-      }
-    } finally {
-      if (!signal.aborted) {
-        submitting = false;
-        intent = undefined;
-        if (!needsReload) release();
+        status.textContent = copy.transferOutcomeUnknown;
       }
     }
   }
 
   function cancel() {
-    if (submitting || (!pending && !intent)) return;
+    if (submitting || !pending) return;
+    if (funding) {
+      lock();
+      status.textContent = copy.stoppingClaims;
+      return;
+    }
     discard();
-    status.textContent = 'Transfer canceled.';
+    status.textContent = copy.transferCanceled;
     recipientInput.focus();
   }
 
   for (const event of ['input', 'change']) {
     form.addEventListener(event, () => {
       refreshValidation();
-      if (!pending && !intent && !needsReload) status.textContent = '';
+      if (!pending && !needsReload) status.textContent = '';
     });
   }
   form.addEventListener('reset', () => validate(recipientInput.defaultValue, amountInput.defaultValue));
-  form.addEventListener('submit', prepare);
-  unlockForm.addEventListener('submit', signTransfer);
+  form.addEventListener('submit', send);
   cancelButton.addEventListener('click', cancel);
   refreshValidation();
-  return {setAccount, updateBalance: rawBalance => { balance = rawBalance; }, reset: () => setAccount(undefined)};
+  return {setAccount, updateBalance, reset: () => setAccount(undefined)};
 }

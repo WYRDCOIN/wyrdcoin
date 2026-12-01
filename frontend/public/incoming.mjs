@@ -1,3 +1,4 @@
+import {copy} from './copy.mjs';
 import {apiRequest} from './api.mjs';
 
 const isRaw = value => typeof value === 'string' && /^\d+$/.test(value);
@@ -23,7 +24,7 @@ export async function fetchIncomingPage(account, cursor, signal) {
   return data;
 }
 
-export function createIncomingView({status, list, more, reviewClaim}) {
+export function createIncomingView({status, list, more, claimAll, reviewClaim}) {
   let account, pending, cursor, seen;
 
   function reset() {
@@ -36,6 +37,7 @@ export function createIncomingView({status, list, more, reviewClaim}) {
     status.textContent = '';
     more.hidden = true;
     more.disabled = false;
+    if (claimAll) claimAll.disabled = true;
   }
 
   async function loadPage(refreshSignal, hasIncoming = true) {
@@ -44,14 +46,14 @@ export function createIncomingView({status, list, more, reviewClaim}) {
     pending = request;
     const signal = refreshSignal ? AbortSignal.any([request.signal, refreshSignal]) : request.signal;
     more.disabled = true;
-    status.textContent = 'Loading incoming transfers…';
+    status.textContent = copy.loadingIncomingTransfers;
     try {
       const data = await fetchIncomingPage(account, cursor, signal);
       for (const {reference, sender, amount} of data.incoming) {
         if (seen.has(reference)) continue;
         const row = list.ownerDocument.createElement('li');
         const fields = list.ownerDocument.createElement('dl');
-        for (const [label, value] of [['Source reference', reference], ['Sender', sender || 'Unknown'], ['Amount', amount]]) {
+        for (const [label, value] of [[copy.sourceReference, reference], [copy.sender, sender || copy.unknown], [copy.amount, amount]]) {
           const term = list.ownerDocument.createElement('dt');
           const detail = list.ownerDocument.createElement('dd');
           term.textContent = label;
@@ -62,8 +64,8 @@ export function createIncomingView({status, list, more, reviewClaim}) {
         if (reviewClaim) {
           const button = list.ownerDocument.createElement('button');
           button.type = 'button';
-          button.textContent = 'Review claim';
-          button.setAttribute('aria-label', `Review claim for ${amount}, source ${reference}`);
+          button.textContent = copy.claim;
+          button.setAttribute('aria-label', copy.claimButtonLabel(amount, reference));
           button.addEventListener('click', () => reviewClaim({reference, amount}, button));
           row.append(button);
         }
@@ -71,14 +73,15 @@ export function createIncomingView({status, list, more, reviewClaim}) {
         seen.add(reference);
       }
       cursor = data.next;
-      status.textContent = seen.size ? (cursor ? '' : 'No more incoming transfers.') : 'No confirmed incoming transfers.';
-      more.textContent = 'Load more incoming transfers';
+      if (claimAll) claimAll.disabled = !(seen.size || cursor);
+      status.textContent = '';
+      more.textContent = copy.loadMoreIncomingTransfers;
       more.hidden = !hasIncoming || !cursor;
       return true;
     } catch (error) {
       if (request.signal.aborted || error.status === 401) return;
-      status.textContent = 'Could not load incoming transfers. Try again.';
-      more.textContent = 'Retry incoming transfers';
+      status.textContent = copy.incomingLoadFailed;
+      more.textContent = copy.retryIncomingTransfers;
     } finally {
       if (pending === request) {
         pending = undefined;
@@ -91,7 +94,7 @@ export function createIncomingView({status, list, more, reviewClaim}) {
     reset();
     account = id;
     more.hidden = !hasIncoming;
-    more.textContent = 'Show incoming transfers';
+    more.textContent = copy.showIncomingTransfers;
   }
 
   reset();

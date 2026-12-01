@@ -35,7 +35,7 @@ export function signTransferLocally(request, signal) {
 }
 
 // This channel permits only one outstanding request and never returns key data.
-export function createClaimSigner(signal) {
+export function createWalletSigner(signal) {
   signal.throwIfAborted();
   const worker = new Worker(new URL('./transfer-signing-worker.mjs', import.meta.url), {type: 'module'});
   let pending, closed;
@@ -65,10 +65,11 @@ export function createClaimSigner(signal) {
       try { worker.postMessage(data); } catch { close('signing-failed'); }
     });
   }
+  const isSignature = value => typeof value === 'string' && /^[0-9A-F]{128}$/.test(value);
   return {
     unlock: (accountId, encryptedKey, passphrase) => request({operation: 'unlock-session', accountId, encryptedKey, passphrase},
       value => value?.unlocked === true),
-    sign: (block, workRoot, review) => request({operation: 'session-claim', block, workRoot, review},
-      value => typeof value === 'string' && /^[0-9A-F]{128}$/.test(value)),
+    signClaim: (block, workRoot, review) => request({operation: 'session-claim', block, workRoot, review}, isSignature),
+    signTransfer: (block, workRoot, review) => request({operation: 'session-transfer', block, workRoot, review}, isSignature),
   };
 }

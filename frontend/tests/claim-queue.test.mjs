@@ -19,7 +19,7 @@ function setup(t) {
     t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : delete globalThis[name]);
   };
   t.mock.timers.enable({apis: ['setTimeout', 'Date']});
-  const state = {index: 0, available: 2, messages: [], writes: [], reads: [], refreshed: [], workers: []};
+  const state = {index: 0, available: 2, messages: [], writes: [], reads: [], refreshed: [], workers: [], prompts: [], locks: []};
   override('isSecureContext', true);
   override('Worker', class {
     constructor(url) { this.signing = url.pathname.endsWith('/transfer-signing-worker.mjs'); state.workers.push(this); }
@@ -46,23 +46,33 @@ function setup(t) {
     if (url.endsWith('/claim')) {
       if (state.pendingPost) await state.pendingPost;
       if (state.uncertain) return Response.json({}, {status: 500});
+      if (state.stale) return Response.json({}, {status: 409});
       state.index++;
       return Response.json({hash: fixture.hash});
     }
     assert.fail(`Unexpected URL ${url}`);
   });
   const queue = createClaimQueue({status: get('status'), stop: get('stop'),
+    onLockChange: locked => state.locks.push(locked),
+    async requestPassphrase(options) {
+      state.prompts.push(options);
+      return state.cancelPrompt ? null : 'local only';
+    },
     beginOperation() {
       assert.equal(Boolean(state.busy), false);
       state.busy = true;
       return () => { state.busy = false; };
     },
-    async refreshWallet(account, signal, checkHistory) { state.refreshed.push({account, checkHistory}); signal.throwIfAborted(); },
+    async refreshWallet(account, signal, checkHistory) {
+      state.refreshed.push({account, checkHistory});
+      signal.throwIfAborted();
+      return state.index ? '40' : '0';
+    },
   });
   queue.setAccount(account);
   queue.setEnabled(true);
-  return {queue, state, get, async unlock(first) {
-    void queue.authorize(first, 'local only');
+  return {queue, state, get, async unlock() {
+    void queue.requestClaim();
     await turn();
   }};
 }
@@ -74,14 +84,13 @@ test('one explicit unlock claims each source in order, even before confirmation'
   assert.deepEqual(state.messages.map(r => r.operation), ['unlock-session', 'session-claim', 'session-claim']);
   assert.equal(state.messages[2].review.balance, '40');
   assert.equal(state.writes.some(([, body]) => Object.hasOwn(body, 'passphrase')), false);
-  assert.match(get('status').textContent, /Claims accepted: 2/);
+  assert.match(get('status').textContent, /Incoming transfers accepted: 2/);
   assert.equal(state.busy, false);
 });
 
 test('enabling automatic claiming alone does not unlock the wallet', async t => {
-  const {queue, state, unlock} = setup(t);
+  const {queue, state} = setup(t);
   queue.setEnabled(false);
-  await unlock();
   assert.equal(state.messages.length, 0);
   queue.setEnabled(true);
   t.mock.timers.tick(60_000);
@@ -150,4 +159,52 @@ test('an uncertain response locks and refreshes history without retrying', async
   t.mock.timers.tick(60_001);
   await turn();
   assert.equal(state.writes.length, 2);
+});
+
+for (const action of ['one', 'all', 'cancel', 'stale', 'uncertain']) {
+  test(`claim from incoming list with automatic claiming off: ${action}`, async t => {
+    const {queue, state} = setup(t);
+    queue.setEnabled(false);
+    state.cancelPrompt = action === 'cancel';
+    state.uncertain = action === 'uncertain';
+    state.stale = action === 'stale';
+    const first = claimFixtures[0];
+    await queue.requestClaim(action === 'one' ? {reference: first.block.link, amount: first.amount} : undefined);
+    assert.equal(state.prompts.length, 1);
+    assert.equal(state.prompts[0].action, action === 'one' ? 'Accept' : 'Accept all');
+    assert.equal(state.index, action === 'one' ? 1 : action === 'all' ? 2 : 0);
+    assert.equal(state.locks.at(-1), true);
+    assert.equal(state.busy, false);
+    if (action === 'cancel') assert.deepEqual(state.reads, []);
+    else assert.ok(state.locks.includes(false));
+    if (action === 'uncertain' || action === 'stale') {
+      assert.equal(state.writes.length, 2);
+      assert.deepEqual(state.refreshed, [{account, checkHistory: action === 'uncertain'}]);
+    }
+  });
+}
+
+test('send funding stops when its target is reached even with more incoming funds', async t => {
+  const {queue, state} = setup(t);
+  queue.setEnabled(false);
+  const signal = new AbortController().signal;
+  const unlock = await queue.unlockForSend(account, {}, 'local only', signal);
+  const result = await queue.claimForSend(account, signal, 40n);
+  assert.deepEqual(result, {reached: true, balance: '40', previous: claimFixtures[0].hash});
+  assert.equal(state.index, 1);
+  assert.equal(state.busy, undefined); // The send owns the lease, not the queue.
+  assert.equal(unlock.signal.aborted, false);
+  unlock.lock();
+});
+
+test('post-send claims start from the accepted frontier, not a possibly older confirmed snapshot', async t => {
+  const {queue, state} = setup(t);
+  state.index = 1;
+  const signal = new AbortController().signal;
+  const unlock = await queue.unlockForSend(account, {}, 'local only', signal);
+  await queue.afterSend(account, signal, {previous: claimFixtures[0].hash, balance: '40'});
+  assert.equal(state.index, 2);
+  assert.equal(state.reads.includes('/api/wallet'), false);
+  assert.deepEqual(state.messages.map(request => request.operation), ['unlock-session', 'session-claim']);
+  unlock.lock();
 });

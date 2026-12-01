@@ -67,6 +67,8 @@
 
 ## Send flow
 
+The send form now opens the passphrase dialog directly. The dialog shows the exact recipient and amount and is the only confirmation; there is no separate review panel.
+
 - [x] **8. Build the send form and review step.**
   - Collect a recipient account ID and a positive whole-number amount in raw units.
   - Call `POST /api/wallet/{accountId}/transfer/prepare`. Let the server validate the recipient and available funds.
@@ -91,7 +93,7 @@
   - Prevent concurrent submissions after confirmation.
   - Send only `transfer_id`, `signature`, and `work` to `POST /api/wallet/{accountId}/transfer`.
   - On success, show the transaction reference and reload the balance.
-  - Require a fresh prepare and review after a stale or expired intent.
+  - Require a fresh prepare and authorization after a stale or expired intent.
   - If the response is lost or the server reports an internal error, don't retry automatically. Ask the user to check their balance and history first.
   - **Verify:** Rapid clicks trigger one submit. Success, stale intent, expiry, and uncertain outcomes each show the correct next action.
 
@@ -112,7 +114,7 @@ A confirmed send makes funds **available to claim**; it does not increase the re
   - **Verify:** Wrong keys, changed source or amount, and malformed first-claim templates are rejected. Known fixtures cover both first and subsequent claims. Canceling, signing out, or expiring the intent stops local work and prevents submission.
 
 - [x] **11c. Submit signed claims and refresh the wallet.**
-  - Submit only the intent ID, signature, and work. Recheck the recipient’s frontier (or that the account is still unopened) and that the source remains claimable. Consume the intent once and serialize sends and claims from the same page. Stop on stale or expired state; refresh and prepare a new intent before continuing. Require a fresh review for any affected send.
+  - Submit only the intent ID, signature, and work. Recheck the recipient’s frontier (or that the account is still unopened) and that the source remains claimable. Consume the intent once and serialize sends and claims from the same page. Stop on stale or expired state; refresh and prepare a new intent before continuing. Require fresh authorization for any affected send.
   - Refresh the incoming list and spendable balance on success, and make the new history entry visible on reload. Distinguish acceptance from confirmation. After an uncertain result, refresh balance, incoming funds, and history before offering a retry; never resubmit automatically.
   - **Verify:** On an isolated dev node, a browser-signed first claim opens the recipient account and credits exactly the incoming amount. A subsequent claim adds to that balance. A replay, wrong recipient signature, or already-claimed source cannot credit funds again.
 
@@ -122,10 +124,10 @@ A confirmed send makes funds **available to claim**; it does not increase the re
   - Process claims one at a time, preparing each against the latest account state. Stop preparing or submitting new claims when the wallet locks, the user cancels, or a result is uncertain. An already submitted claim may still complete; refresh before continuing. Show useful progress and leave any remaining amount under **Incoming**.
   - **Verify:** One unlock can claim multiple transfers. New incoming funds are auto-claimed only while the wallet is unlocked and the preference is enabled. Lock, cancel, timeout, and sign-out stop the queue; an uncertain response does not trigger an automatic retry.
 
-- [ ] **11e. Reuse the send unlock for claims.**
-  - If the spendable amount covers the send, submit the reviewed send first. Once the node accepts it and the updated account state is available, process incoming claims while still unlocked if auto-claim is enabled. Do not make the send wait for unrelated claims or start claims after an uncertain send response.
-  - If incoming funds could cover a shortfall, explain that those funds must be claimed first and ask for approval before unlocking. Claim enough to cover the send, then prepare and review the send against the refreshed spendable balance. Reuse the same unlock if it is still active. Never silently modify a reviewed send or skip its confirmation. If total funds cannot cover the send, show insufficient funds without prompting for a passphrase.
-  - **Verify:** A fully funded send goes first; a send that depends on incoming funds gets a fresh review after claims succeed. Canceling that review never submits the send. A stale or uncertain result cannot cause the wallet to continue into the next operation automatically.
+- [x] **11e. Reuse the send unlock for claims.**
+  - If the spendable amount covers the send, submit the authorized send first. Once the node accepts it and the updated account state is available, process incoming claims while still unlocked if automatic acceptance is enabled. Do not make the send wait for unrelated claims or start claims after an uncertain send response.
+  - If incoming funds could cover a shortfall, the passphrase dialog asks for approval to accept enough incoming funds and then send the exact displayed amount to the displayed recipient. Wait for the funds to become spendable, prepare and validate the send against the updated balance and frontier, and use the same unlock to submit without another prompt. If total funds cannot cover the send, show insufficient funds without prompting for a passphrase.
+  - **Verify:** A fully funded send goes first. A send that depends on incoming funds requires only one prompt and never submits before the funds are spendable. Canceling, locking the wallet, or a stale or uncertain result stops the flow before submission.
 
 ## Release verification
 
