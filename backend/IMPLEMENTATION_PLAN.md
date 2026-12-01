@@ -128,11 +128,11 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Create test for database connection
 
 ### Step 1.4: Create Schema Migrations
-- [ ] Create `internal/db/migrations/migrate.go` with:
+- [x] Create `internal/db/migrations/migrate.go` with:
   - Migration runner
   - Initial schema creation (users, transactions tables)
   - Indexes for common queries
-- [ ] Create test for migration execution
+- [x] Create test for migration execution
 
 ### Step 1.5: Implement Repository Layer
 - [ ] Create `internal/db/repositories/user_repository.go` with:
