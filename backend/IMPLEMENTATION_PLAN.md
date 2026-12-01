@@ -195,6 +195,22 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
   - Health check function
 - [x] Create test for blockchain service
 
+### Step 2.6: Validate Blockchain Service Against the Local Nano Node (Gate)
+- [x] Start the local Nano node with RPC enabled and confirm its configured RPC bind address/port (`[::1]:45000`)
+- [x] Set `NANO_RPC_URL` to the node's actual RPC endpoint (`http://[::1]:45000`; do not use the backend API port `8080`)
+- [x] Run a real-node integration check that constructs the blockchain service and calls `HealthCheck`; expect a successful `version` RPC response with at least one version field
+- [x] Record the endpoint and node version tested; do not record secrets or submit transactions for this check (endpoint: `http://[::1]:45000`; successful `version` response; command output did not expose the node's version values)
+- [x] Resolve any RPC compatibility/connectivity issue and rerun the check before proceeding to Phase 3 (integration check passed)
+
+Suggested validation from `backend/`:
+```sh
+NANO_RPC_URL='http://[::1]:45000' go test -tags=integration ./internal/blockchain -run TestLocalNodeHealthCheck -v
+```
+
+The integration test is explicitly opt-in with the `integration` build tag so ordinary unit tests do not require a running node. It calls only the read-only `version` RPC action. The checked-in node configuration has RPC disabled by default, so enable it in the node's local configuration before running this check.
+
+**Validation status:** passed against the locally running Nano node at `http://[::1]:45000` using `make test-blockchain-integration`. The service received a successful version response. The test output does not expose version values; query the node directly if recording the exact version is required.
+
 ---
 
 ## Phase 3: Authentication (Discord OAuth)
