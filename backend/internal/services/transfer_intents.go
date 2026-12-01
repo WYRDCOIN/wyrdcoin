@@ -22,6 +22,9 @@ const defaultTransferIntentTTL = 5 * time.Minute
 // user-mismatched transfer intent.
 var ErrTransferIntentUnavailable = errors.New("transfer intent is invalid, expired, or already used")
 
+// ErrSenderUnopened means the sending account has not received funds on this network.
+var ErrSenderUnopened = errors.New("the sending account has not received funds on this network")
+
 // TransferTemplate is the unsigned state block data needed by a client to do
 // work and sign a transfer locally.
 type TransferTemplate struct {
@@ -50,6 +53,9 @@ func (s *TransferService) PrepareTransfer(ctx context.Context, userID int64, acc
 		return nil, fmt.Errorf("account does not belong to authenticated user")
 	}
 	info, err := s.blockchain.GetAccountInfo(ctx, user.NanoAccount, true)
+	if blockchain.IsUnopenedAccount(err) {
+		return nil, ErrSenderUnopened
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get transfer account info: %w", err)
 	}

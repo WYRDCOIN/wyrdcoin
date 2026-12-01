@@ -15,6 +15,7 @@ const form = document.querySelector('#enroll-wallet');
 const validatePassphrases = form ? setupPassphraseValidation(form) : null;
 const overview = document.querySelector('#wallet-overview');
 const walletAccount = document.querySelector('#wallet-account');
+const walletBalance = document.querySelector('#wallet-balance');
 const sendSection = document.querySelector('#wallet-send');
 const sendView = sendSection ? createSendView(sendSection) : null;
 const historyLink = document.querySelector('#history-link');
@@ -96,8 +97,8 @@ async function checkSession(setupMessage = '') {
         throw new Error('Invalid wallet response.');
       }
       walletAccount.textContent = account.id;
-      sendView.setAccount(account.id);
-      document.querySelector('#wallet-balance').textContent = account.balance;
+      sendView.setAccount(account.id, account.balance);
+      walletBalance.textContent = account.balance;
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
       overview.hidden = false;
@@ -179,7 +180,7 @@ async function logout() {
     showSignedOut();
   } catch (error) {
     if (error.status !== 401) {
-      if (sendView && !wallet.hidden && !overview.hidden) sendView.setAccount(walletAccount.textContent);
+      if (sendView && !wallet.hidden && !overview.hidden) sendView.setAccount(walletAccount.textContent, walletBalance.textContent);
       status.textContent = 'Could not confirm sign-out. Try again.';
     }
   } finally {

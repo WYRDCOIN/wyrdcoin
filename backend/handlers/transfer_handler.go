@@ -165,6 +165,10 @@ func (h *TransferHandler) decodeTransferJSON(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *TransferHandler) writeTransferServiceError(w http.ResponseWriter, err error) {
+	if errors.Is(err, services.ErrSenderUnopened) {
+		h.WriteError(w, apperrors.New(services.ErrSenderUnopened.Error(), http.StatusBadRequest))
+		return
+	}
 	if errors.Is(err, services.ErrTransferIntentUnavailable) {
 		h.WriteError(w, apperrors.New("transfer intent is invalid, expired, or already used", http.StatusConflict))
 		return

@@ -59,7 +59,7 @@
         </section>
         <section id="wallet-send" aria-labelledby="send-heading">
           <h2 id="send-heading">Send</h2>
-          <p>You can prepare a transfer for review, but sending is not available yet.</p>
+          <p>You can review and sign a transfer on this device, but sending is not available yet.</p>
           <form id="send-form">
             <fieldset id="send-fields" disabled>
               <div class="wallet-field">
@@ -86,7 +86,16 @@
               <dt>Expires (UTC)</dt>
               <dd id="send-review-expiry"></dd>
             </dl>
-            <button type="button" disabled>Confirm and send</button>
+            <form id="send-unlock-form" autocomplete="off" hidden>
+              <fieldset id="send-unlock-fields" disabled>
+                <legend>Sign this transfer</legend>
+                <div class="wallet-field">
+                  <label for="send-passphrase">Wallet passphrase</label>
+                  <input id="send-passphrase" type="password" required maxlength="256">
+                </div>
+                <button type="submit">Confirm and sign locally</button>
+              </fieldset>
+            </form>
           </div>
           <button id="send-cancel" type="button" hidden>Cancel transfer</button>
         </section>

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {getPublicKey, verify} from '../public/vendor/wallet-curve.mjs';
-import {deriveAccountId, generateSigningKey, signEnrollmentChallenge} from '../public/wallet-signing.mjs';
+import {deriveAccountId, generateSigningKey, signEnrollmentChallenge, signReviewedTransfer} from '../public/wallet-signing.mjs';
+import {block, review, key, hash, signature} from './transfer-fixture.mjs';
 
 const fromHex = hex => new Uint8Array(Buffer.from(hex, 'hex'));
-const key = Uint8Array.from({length: 32}, (_, i) => i);
 // Public values from the bundled dev node's --key_expand for the synthetic key.
 const publicKey = fromHex('F65333FA6303B6A23DEFD7DE2AF8AA461CB047CCBF12D4EDD29EF3B1EBA6706B');
 const accountId = 'nano_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs';
@@ -39,6 +39,33 @@ test('enrollment proof is bound to its domain, challenge and public key', () => 
   assert.equal(verify(proof, message, getPublicKey(new Uint8Array(32))), false);
   message[message.length - 1] ^= 1;
   assert.equal(verify(proof, message, publicKey), false);
+});
+
+test('signs the same reviewed block hash as the bundled node, without changing fields', () => {
+  const actual = signReviewedTransfer(key, block, block.previous, review);
+  // The node randomizes the nonce; both signatures must verify against its hash.
+  for (const signed of [signature, actual]) {
+    assert.equal(verify(fromHex(signed), fromHex(hash), publicKey), true);
+  }
+  const legacyRecipient = block.link_as_account.replace('nano_', 'xrb_');
+  assert.equal(signReviewedTransfer(key, {...block, link_as_account: legacyRecipient}, block.previous,
+    {...review, recipient: legacyRecipient, amount: `00${review.amount}`}), actual);
+});
+
+test('refuses wrong keys, mismatched review details and ambiguous or malformed blocks', () => {
+  assert.throws(() => signReviewedTransfer(new Uint8Array(32), block, block.previous, review), /key does not match/);
+  for (const change of [
+    {account: review.recipient}, {link_as_account: accountId}, {balance: '1'},
+    {balance: 1}, {balance: String(1n << 128n)}, {subtype: 'receive'}, {type: 'send'},
+    {previous: '0'.repeat(64)}, {previous: 'AB'}, {representative: accountId.slice(0, -1) + '1'},
+    {link: 'FF'.repeat(32)}, {signature}, {work: '0'.repeat(16)},
+  ]) {
+    assert.throws(() => signReviewedTransfer(key, {...block, ...change}, block.previous, review));
+  }
+  assert.throws(() => signReviewedTransfer(key, block, 'AB'.repeat(32), review));
+  for (const change of [{amount: '0'}, {amount: '1'}, {balance: '1'}, {balance: undefined}]) {
+    assert.throws(() => signReviewedTransfer(key, block, block.previous, {...review, ...change}));
+  }
 });
 
 test('rejects malformed key and challenge inputs', () => {

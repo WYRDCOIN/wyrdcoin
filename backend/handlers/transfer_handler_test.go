@@ -155,6 +155,16 @@ func TestTransferHandlerRejectsInvalidRequests(t *testing.T) {
 	}
 }
 
+func TestTransferHandlerPrepareReportsUnfundedSender(t *testing.T) {
+	service := &transferHandlerService{err: services.ErrSenderUnopened}
+	handler := http.HandlerFunc(NewTransferHandler(service).Prepare)
+	body := `{"recipient":"nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3","amount":"1"}`
+	recorder := transferHandlerRequest(t, handler, http.MethodPost, "/wallet/nano_sender/transfer/prepare", body, true, true)
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), services.ErrSenderUnopened.Error()) {
+		t.Fatalf("status = %d, body=%s; want specific unfunded sender error", recorder.Code, recorder.Body.String())
+	}
+}
+
 func TestTransferHandlerMapsServiceErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

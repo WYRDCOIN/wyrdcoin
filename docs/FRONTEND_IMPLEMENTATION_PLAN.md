@@ -74,10 +74,11 @@
   - Discard the intent on cancel. Leave real submission disabled for now.
   - **Verify:** Invalid input makes no request. Backend validation errors are visible. Canceling never calls the submit endpoint.
 
-- [ ] **9. Add local signing.**
+- [x] **9. Add local signing.**
   - Extend the pinned browser signing adapter to support reviewed transfer templates. Keep enrollment proofs and transfer signing as separate operations.
   - Fetch the encrypted backup and unlock it in the browser when needed. Derive its public account ID and check that it matches the sender. Keep the unlocked key only in memory for the active wallet page; lock on sign-out, idle timeout, or reload. Leave persistent device unlock for a separate design.
-  - Check that the prepared block matches the reviewed sender, recipient, and amount. Sign the template without changing its fields.
+  - Check that the prepared block matches the reviewed sender, recipient, and amount. Compare its post-transfer balance to the dashboard balance minus the reviewed amount, and require a reload if they disagree. Sign the template without changing its fields.
+  - Unlock for one attempt in a dedicated worker. Clear the key after signing and terminate the worker on cancellation, timeout, expiry, sign-out, or page exit.
   - Keep signing material out of requests, URLs, browser storage, and logs. Clear the input and release references when finished or canceled.
   - **Verify:** Known signing vectors pass. Wrong keys and mismatched templates are rejected. No signing material leaves the browser.
 

@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {sealWalletKey} from '../public/wallet-key.mjs';
+import {getPublicKey, verify} from '../public/vendor/wallet-curve.mjs';
+import {block, hash, key, review} from './transfer-fixture.mjs';
+
+test('worker unlocks encrypted backups locally and returns only a signature or a safe error code', async t => {
+  const passphrase = 'synthetic signing passphrase';
+  const encryptedKey = await sealWalletKey(key, passphrase, review.accountId);
+  const wrongKey = await sealWalletKey(new Uint8Array(32), passphrase, review.accountId);
+  const replies = [];
+  let closed = 0;
+  globalThis.self = {postMessage: value => replies.push(value), close: () => closed++};
+  t.after(() => { delete globalThis.self; });
+  await import('../public/transfer-signing-worker.mjs');
+  const attempts = [
+    [{}, null],
+    [{passphrase: 'wrong passphrase'}, 'backup-unlock-failed'],
+    [{encryptedKey: wrongKey}, 'key-mismatch'],
+    [{encryptedKey: {...encryptedKey, salt: ''}}, 'invalid-backup'],
+    [{encryptedKey: {...encryptedKey, version: 2}}, 'unsupported-backup'],
+    [{review: {...review, amount: '1'}}, 'amount-mismatch'],
+  ];
+  for (const [changes, code] of attempts) {
+    const request = {encryptedKey, passphrase, block, workRoot: block.previous, review, ...changes};
+    await self.onmessage({data: request});
+    const reply = replies.shift();
+    if (code === null) {
+      assert.match(reply, /^[0-9A-F]{128}$/);
+      assert.equal(verify(Buffer.from(reply, 'hex'), Buffer.from(hash, 'hex'), getPublicKey(key)), true);
+    } else {
+      assert.deepEqual(reply, {error: code});
+    }
+    assert.equal(request.passphrase, '');
+  }
+  assert.equal(closed, attempts.length);
+});

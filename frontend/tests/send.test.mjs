@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createSendView} from '../public/send.mjs';
+import {block, review, signature} from './transfer-fixture.mjs';
 
 const preparePath = '/api/wallet/sender/transfer/prepare';
 
@@ -35,6 +36,7 @@ function sendFixture() {
     get, view,
     get focused() { return focused; },
     prepare: () => get('form').submit({preventDefault() {}}),
+    sign: () => get('unlock-form').submit({preventDefault() {}}),
     cancel: () => get('cancel').click(),
   };
 }
@@ -93,10 +95,30 @@ test('shows backend validation errors and preserves the draft for retry', async 
   t.mock.method(globalThis, 'fetch', async () => Response.json({message: 'insufficient balance'}, {status: 400}));
   const {get, prepare} = sendFixture();
   await prepare();
-  assert.equal(get('status').textContent, 'insufficient balance');
+  assert.match(get('status').textContent, /Enter a smaller amount in raw units/);
   assert.equal(get('recipient').value, 'recipient');
   assert.equal(get('fields').disabled, false);
   assert.equal(get('review').hidden, true);
+});
+
+test('keeps account-not-found errors specific and preserves other backend validation details', async t => {
+  let response;
+  t.mock.method(globalThis, 'fetch', async () => Response.json({message: response.message}, {status: response.status}));
+  const {get, prepare} = sendFixture();
+  for (const message of [
+    'get transfer account info: get Nano account info: Nano RPC error: Account not found',
+    'the sending account has not received funds on this network',
+  ]) {
+    response = {status: 400, message};
+    await prepare();
+    assert.match(get('status').textContent, /sending account hasn’t received funds/);
+  }
+  response = {status: 404, message: 'account could not be found'};
+  await prepare();
+  assert.match(get('status').textContent, /account for this transfer could not be found/);
+  response = {status: 400, message: 'The sending account is not set up for transfers.'};
+  await prepare();
+  assert.equal(get('status').textContent, response.message);
 });
 
 test('reviews the exact amount and expiry; cancel discards the review without submitting', async t => {
@@ -126,6 +148,7 @@ test('reviews the exact amount and expiry; cancel discards the review without su
   assert.equal(fetch.mock.callCount(), 1);
   await prepare();
   assert.equal(fetch.mock.calls[1].arguments[0], preparePath);
+  cancel();
 });
 
 test('does not review an already expired transfer', async t => {
@@ -167,3 +190,141 @@ test('cancel and reset ignore a pending response, even if it arrives after abort
   assert.equal(get('recipient').value, '');
   assert.equal(get('status').textContent, '');
 });
+
+function signingFixture(t, {template = block, lifetime = 300_000, backup = {version: 1}} = {}) {
+  const passphrase = 'synthetic passphrase';
+  const calls = [];
+  let worker;
+  const setGlobal = (name, value) => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, {configurable: true, value});
+    t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : delete globalThis[name]);
+  };
+  setGlobal('isSecureContext', true);
+  setGlobal('Worker', class {
+    constructor(url, options) {
+      assert.match(url.pathname, /\/transfer-signing-worker\.mjs$/);
+      assert.equal(options.type, 'module');
+      worker = this;
+    }
+    postMessage(data) { this.request = data; }
+    terminate() { this.terminated = true; }
+  });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.doesNotMatch(url + JSON.stringify(options), /synthetic passphrase/);
+    calls.push(url);
+    if (url === `/api/wallet/${review.accountId}/transfer/prepare`) {
+      return Response.json({transfer_id: 'secret', expires_at: new Date(Date.now() + lifetime).toISOString(), work_root: block.previous, block: template});
+    }
+    assert.equal(url, '/api/wallet/enrollment');
+    assert.equal(options.method, undefined);
+    assert.equal(options.body, undefined);
+    assert.equal(options.cache, 'no-store');
+    return Response.json({account_id: review.accountId, encrypted_key: backup});
+  });
+  const fixture = sendFixture();
+  t.after(() => fixture.view.reset());
+  fixture.view.setAccount(review.accountId, review.balance);
+  fixture.get('recipient').value = review.recipient;
+  fixture.get('amount').value = review.amount;
+  const sign = () => {
+    fixture.get('passphrase').value = passphrase;
+    return fixture.sign();
+  };
+  return {...fixture, sign, calls, passphrase, worker: () => worker};
+}
+
+async function waitForWorker(fixture) {
+  await new Promise(resolve => setImmediate(resolve));
+  const worker = fixture.worker();
+  assert.ok(worker);
+  return worker;
+}
+
+test('signs only after confirmation, with no passphrase or signature in API requests', async t => {
+  const fixture = signingFixture(t);
+  const {prepare, get, sign, calls, passphrase} = fixture;
+  await prepare();
+  assert.equal(calls.length, 1);
+  const signing = sign();
+  assert.equal(get('passphrase').value, '');
+  assert.equal(get('unlock-fields').disabled, true);
+  const worker = await waitForWorker(fixture);
+  assert.deepEqual(worker.request, {review, block, workRoot: block.previous, passphrase, encryptedKey: {version: 1}});
+  worker.onmessage({data: signature});
+  await signing;
+  assert.equal(worker.terminated, true);
+  assert.equal(get('unlock-form').hidden, true);
+  assert.match(get('status').textContent, /signed locally\. No funds were sent/);
+  assert.equal(calls.length, 2);
+});
+
+test('rejects a mismatched template before fetching a backup; clears the passphrase', async t => {
+  const {prepare, get, sign, calls} = signingFixture(t, {template: {...block, balance: '0'}});
+  await prepare();
+  await sign();
+  assert.equal(calls.length, 1);
+  assert.equal(get('passphrase').value, '');
+  assert.equal(get('review').hidden, true);
+  assert.match(get('status').textContent, /prepared amount.*displayed balance/);
+});
+
+test('allows retry after a wrong passphrase', async t => {
+  const fixture = signingFixture(t);
+  await fixture.prepare();
+  const signing = fixture.sign();
+  const worker = await waitForWorker(fixture);
+  worker.onmessage({data: {error: 'backup-unlock-failed'}});
+  await signing;
+  assert.equal(worker.terminated, true);
+  assert.equal(fixture.get('unlock-fields').disabled, false);
+  assert.match(fixture.get('status').textContent, /Check your wallet passphrase/);
+});
+
+test('explains missing backups', async t => {
+  const missing = signingFixture(t, {backup: null});
+  await missing.prepare();
+  await missing.sign();
+  assert.equal(missing.worker(), undefined);
+  assert.match(missing.get('status').textContent, /has no encrypted signing backup/);
+});
+
+for (const [code, message] of [
+  ['key-mismatch', /key for a different account/],
+  ['invalid-backup', /backup is unreadable/],
+  ['unsupported-backup', /Reload to get the latest version/],
+  ['raw exception with sensitive details', /Try again or reload the wallet/],
+]) {
+  test(`explains safe recovery for signing error: ${code}`, async t => {
+    const fixture = signingFixture(t);
+    await fixture.prepare();
+    const signing = fixture.sign();
+    const worker = await waitForWorker(fixture);
+    worker.onmessage({data: {error: code}});
+    await signing;
+    const status = fixture.get('status').textContent;
+    assert.match(status, message);
+    assert.ok(!status.includes(code));
+  });
+}
+
+for (const action of ['cancel', 'reset', 'expire', 'timeout']) {
+  test(`locks a pending signing worker on ${action}`, async t => {
+    const timed = action === 'expire' || action === 'timeout';
+    if (timed) t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+    const fixture = signingFixture(t, {lifetime: action === 'expire' ? 500 : 300_000});
+    await fixture.prepare();
+    const signing = fixture.sign();
+    const worker = await waitForWorker(fixture);
+    if (action === 'cancel') fixture.cancel();
+    if (action === 'reset') fixture.view.reset();
+    if (timed) t.mock.timers.tick(action === 'expire' ? 500 : 60_000);
+    assert.equal(worker.terminated, true);
+    worker.onmessage({data: signature}); // Ignore a late result.
+    await signing;
+    assert.equal(fixture.get('passphrase').value, '');
+    assert.equal(fixture.get('review').hidden, action !== 'timeout');
+    assert.doesNotMatch(fixture.get('status').textContent, /signed locally/);
+    assert.equal(fixture.calls.length, 2);
+  });
+}

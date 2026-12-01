@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/wyrdcoin/backend/internal/blockchain"
 )
 
 func TestPrepareAndSubmitTransferIntent(t *testing.T) {
@@ -138,6 +140,17 @@ func TestSubmitPreparedTransferCannotReplayAfterRecordingFailure(t *testing.T) {
 	}
 	if nano.gotBlock.Account != "" || len(store.transactions) != 0 {
 		t.Fatal("replay sent or recorded the block again")
+	}
+}
+
+func TestPrepareTransferReportsUnfundedSender(t *testing.T) {
+	service, user, nano, _ := newTransferServiceFixture(t)
+	for _, message := range []string{"Account not found", "Account not found in corrupt index"} {
+		nano.infoErr = &blockchain.RPCError{Message: message}
+		_, err := service.PrepareTransfer(context.Background(), user.ID, user.NanoAccount, TransferRequest{Recipient: validTransferRecipient, Amount: "1"})
+		if err == nil || errors.Is(err, ErrSenderUnopened) != (message == "Account not found") {
+			t.Errorf("PrepareTransfer with node error %q returned %v", message, err)
+		}
 	}
 }
 

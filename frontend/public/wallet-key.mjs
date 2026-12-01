@@ -9,6 +9,13 @@ const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 const encoder = new TextEncoder();
 
+export class WalletKeyError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
 function associatedData(accountId) {
   if (typeof accountId !== 'string' || !/^[A-Za-z0-9_]{1,128}$/.test(accountId)) {
     throw new Error('A canonical public account ID is required.');
@@ -66,15 +73,27 @@ export async function sealWalletKey(signingKey, passphrase, accountId) {
 
 // The caller must still derive and check the public account from the result before signing.
 export async function openWalletKey(envelope, passphrase, accountId) {
-  if (envelope?.version !== VERSION) throw new Error('Unsupported encrypted wallet key version.');
-  const salt = decode(envelope.salt, SALT_BYTES);
-  const nonce = decode(envelope.nonce, NONCE_BYTES);
-  const ciphertext = decode(envelope.ciphertext, KEY_BYTES + TAG_BYTES);
-  const additionalData = associatedData(accountId);
+  if (typeof envelope?.version !== 'number') {
+    throw new WalletKeyError('invalid-backup', 'Invalid encrypted wallet key.');
+  }
+  if (envelope.version !== VERSION) {
+    throw new WalletKeyError('unsupported-backup', 'Unsupported encrypted wallet key version.');
+  }
+  let salt, nonce, ciphertext, additionalData;
+  try {
+    salt = decode(envelope.salt, SALT_BYTES);
+    nonce = decode(envelope.nonce, NONCE_BYTES);
+    ciphertext = decode(envelope.ciphertext, KEY_BYTES + TAG_BYTES);
+    additionalData = associatedData(accountId);
+  } catch {
+    throw new WalletKeyError('invalid-backup', 'Invalid encrypted wallet key.');
+  }
   const key = await deriveKey(passphrase, salt, 'decrypt');
   try {
     return new Uint8Array(await crypto.subtle.decrypt({name: 'AES-GCM', iv: nonce, additionalData}, key, ciphertext));
-  } catch {
-    throw new Error('Could not unlock the wallet key.');
+  } catch (error) {
+    if (error.name !== 'OperationError') throw error;
+    // Authentication failure cannot distinguish a wrong passphrase from damage.
+    throw new WalletKeyError('backup-unlock-failed', 'Could not unlock the wallet key.');
   }
 }
