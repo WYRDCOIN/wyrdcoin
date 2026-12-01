@@ -5,7 +5,9 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -109,7 +111,41 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.setSessionCookie(w, user)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "Accept")
+	if acceptsHTML(r) {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	h.WriteJSON(w, http.StatusOK, authResponse{User: publicUser(user), ExpiresAt: user.TokenExpiry})
+}
+
+// Treat an explicit HTML preference as a browser callback. Missing Accept and
+// wildcard Accept headers retain the JSON response for API clients.
+func acceptsHTML(r *http.Request) bool {
+	var htmlQuality, jsonQuality float64
+	for _, header := range r.Header.Values("Accept") {
+		for _, item := range strings.Split(header, ",") {
+			mediaType, params, err := mime.ParseMediaType(item)
+			if err != nil {
+				continue
+			}
+			quality := 1.0
+			if q, ok := params["q"]; ok {
+				quality, err = strconv.ParseFloat(q, 64)
+				if err != nil || !(quality > 0 && quality <= 1) {
+					continue
+				}
+			}
+			switch mediaType {
+			case "text/html":
+				htmlQuality = max(htmlQuality, quality)
+			case "application/json":
+				jsonQuality = max(jsonQuality, quality)
+			}
+		}
+	}
+	return htmlQuality > jsonQuality
 }
 
 // Logout invalidates the presented application session and clears its cookie.

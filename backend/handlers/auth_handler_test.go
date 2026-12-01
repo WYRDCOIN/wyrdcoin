@@ -71,6 +71,7 @@ func TestAuthHandlerRegisterCompletesOAuthWithoutExposingSessionSecrets(t *testi
 	state := "valid-csrf-state"
 	request := httptest.NewRequest(http.MethodGet, "/auth/register?code=oauth-code&state="+url.QueryEscape(state), nil)
 	request.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: state})
+	request.Header.Set("Accept", "application/json, text/html;q=0.5")
 	recorder := httptest.NewRecorder()
 	handler.Register(recorder, request)
 

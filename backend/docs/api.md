@@ -19,6 +19,10 @@ The current configured address is `users.nano_account`. Do not expose Nano priva
 - Nano amounts and balances are decimal strings in raw units. Clients should preserve them as strings; converting to JavaScript numbers can lose precision. Account addresses (Nano `nano_...` values) are the public identifiers used to receive/send funds.
 - Error response shape is `{ "message": "..." }`. Unknown/internal errors return a generic message rather than exposing implementation details.
 
+## Discord sign-in
+
+Start sign-in at `GET /api/auth/login`. On success, the callback sets an HttpOnly session cookie and returns `303 See Other` to `/` if the request explicitly prefers `text/html`. API clients that prefer `application/json`, or send no specific preference, continue to receive `200 OK` with a JSON profile and expiry. `POST /api/auth/logout` invalidates the session and returns `204 No Content`.
+
 ## Health check
 
 `GET /health` is unauthenticated. It pings SQLite and calls Nano's read-only `version` RPC in parallel with a shared two-second timeout. Both dependencies must pass for `200 OK`:

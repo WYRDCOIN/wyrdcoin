@@ -97,6 +97,55 @@ func TestAuthRoutesDispatchToHandlerAndEnforceMethods(t *testing.T) {
 	}
 }
 
+func TestBrowserCallbackRedirectAndLogout(t *testing.T) {
+	store := auth.NewMemorySessionStore()
+	mux := SetupRoutesWithWallet(handlers.NewAuthHandler(routeAuthService{}, store, routeUserResolver{}),
+		handlers.NewWalletHandler(routeWalletOperations{}), store, routeWalletUsers{})
+	perform := func(method, path, accept string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("Accept", accept)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	login := perform(http.MethodGet, "/auth/login", "text/html", nil)
+	cookies := login.Result().Cookies()
+	if login.Code != http.StatusTemporaryRedirect || len(cookies) != 1 {
+		t.Fatalf("login = %d, cookies %v", login.Code, cookies)
+	}
+	callback := perform(http.MethodGet, "/auth/callback?code=stub&state="+cookies[0].Value+"&next=https://elsewhere.test/",
+		"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", cookies[0])
+	if callback.Code != http.StatusSeeOther || callback.Header().Get("Location") != "/" {
+		t.Fatalf("callback = %d, Location %q; want 303 to /", callback.Code, callback.Header().Get("Location"))
+	}
+	var session *http.Cookie
+	for _, cookie := range callback.Result().Cookies() {
+		if cookie.Name == auth.DefaultSessionCookieName {
+			session = cookie
+		}
+	}
+	if session == nil || !session.HttpOnly || session.Value == "" {
+		t.Fatal("callback did not issue an HttpOnly session cookie")
+	}
+	for _, path := range []string{"/auth/me", "/wallet"} {
+		if w := perform(http.MethodGet, path, "application/json", session); w.Code != http.StatusOK {
+			t.Errorf("before logout GET %s = %d", path, w.Code)
+		}
+	}
+	if w := perform(http.MethodPost, "/auth/logout", "application/json", session); w.Code != http.StatusNoContent {
+		t.Fatalf("logout = %d", w.Code)
+	}
+	for _, path := range []string{"/auth/me", "/wallet"} {
+		if w := perform(http.MethodGet, path, "application/json", session); w.Code != http.StatusUnauthorized {
+			t.Errorf("after logout GET %s = %d", path, w.Code)
+		}
+	}
+}
+
 func TestAuthRoutesUnavailableWithoutHandler(t *testing.T) {
 	mux := SetupRoutesWithAuth(nil)
 	for _, tc := range []struct {

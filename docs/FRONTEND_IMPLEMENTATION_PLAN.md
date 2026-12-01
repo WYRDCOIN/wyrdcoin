@@ -9,19 +9,19 @@
 ## Foundation and read-only wallet
 
 - [x] **1. Serve the wallet pages.**
-  - Add `frontend/index.html`, `frontend/history.html`, and a shared stylesheet.
+  - Add `index.html`, `history.html`, and a shared stylesheet under `frontend/public/`.
   - Serve the dashboard at `/` and history at `/history.html` with NGINX on the same origin as the public API.
-  - Serve only intended frontend assets. Proxy `/api/` to the private Go listener, stripping `/api` so the backend routes stay unchanged. Apply per-client rate limiting in NGINX.
+  - Use `frontend/public/` as the static document root so tests and documentation are not served. Proxy `/api/` to the private Go listener, stripping `/api` so the backend routes stay unchanged. Apply per-client rate limiting in NGINX.
   - Use semantic HTML, visible keyboard focus, and minimal styling. Wrap long account IDs.
   - **Verify:** Both pages and their assets load. `/api/wallet` reaches the API. Neither page scrolls horizontally on a narrow screen.
 
-- [ ] **2. Add a shared API client and signed-out state.**
+- [x] **2. Add a shared API client and signed-out state.**
   - Use same-origin `/api/` URLs and the existing HttpOnly session cookie.
   - Handle JSON errors, plain-text errors, empty responses, and network failures.
   - On `401`, clear stale wallet data and show a Discord sign-in link on either page.
   - **Verify:** A missing session shows sign-in. An unavailable backend shows a distinct error with a retry option.
 
-- [ ] **3. Return browser sign-ins to the dashboard.**
+- [x] **3. Return browser sign-ins to the dashboard.**
   - Link sign-in to `/api/auth/login`.
   - After a successful browser callback, redirect to the fixed dashboard URL. Keep the existing JSON response for API clients.
   - Wire sign-out to `POST /api/auth/logout`. Clear visible wallet data on success.

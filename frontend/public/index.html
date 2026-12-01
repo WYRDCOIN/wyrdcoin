@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WYRDCOIN</title>
+  <link rel="stylesheet" href="/modern-normalize.css">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/session.mjs"></script>
+</head>
+<body>
+  <main>
+    <h1>WYRDCOIN wallet</h1>
+    <nav aria-label="Wallet navigation">
+      <a href="/history.html">Transaction history</a>
+    </nav>
+
+    <p id="session-status" role="status"></p>
+    <a id="sign-in" href="/api/auth/login" hidden>Sign in with Discord</a>
+    <button id="retry-session" type="button" hidden>Retry</button>
+    <noscript><p>Enable JavaScript to use the wallet.</p></noscript>
+
+    <div id="wallet-content" hidden>
+      <button id="sign-out" type="button">Sign out</button>
+      <section aria-labelledby="overview-heading">
+        <h2 id="overview-heading">Overview</h2>
+        <dl>
+          <dt>Balance (raw units)</dt>
+          <dd data-wallet-data>Not available yet</dd>
+          <dt>Account ID</dt>
+          <dd data-wallet-data>Not available yet</dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="send-heading">
+        <h2 id="send-heading">Send</h2>
+        <p>Sending is not available yet.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
