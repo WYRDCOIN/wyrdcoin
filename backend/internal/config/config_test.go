@@ -13,7 +13,7 @@ var envKeys = []string{
 	"SERVER_HOST", "SERVER_PORT",
 	"DATABASE_DSN",
 	"NANO_RPC_URL", "NANO_BLOCK_CONFIRMATIONS",
-	"DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_REDIRECT_URI", "DISCORD_SCOPES",
+	"DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_REDIRECT_URI",
 	"LOG_LEVEL", "LOG_FILE", "LOG_CONSOLE",
 }
 
@@ -117,9 +117,6 @@ func TestDefaultConfig(t *testing.T) {
 	if c.Nano.BlockConfirmations != 1 {
 		t.Errorf("Nano.BlockConfirmations = %d, want %d", c.Nano.BlockConfirmations, 1)
 	}
-	if len(c.Discord.Scopes) != 2 {
-		t.Errorf("len(Discord.Scopes) = %d, want %d", len(c.Discord.Scopes), 2)
-	}
 	if c.Logging.Level != "info" {
 		t.Errorf("Logging.Level = %q, want %q", c.Logging.Level, "info")
 	}
@@ -170,7 +167,6 @@ func TestLoadConfigFromEnvVars(t *testing.T) {
 	t.Setenv("DISCORD_CLIENT_ID", "cid")
 	t.Setenv("DISCORD_CLIENT_SECRET", "csecret")
 	t.Setenv("DISCORD_REDIRECT_URI", "https://example.com/callback")
-	t.Setenv("DISCORD_SCOPES", "identify, email")
 	t.Setenv("LOG_LEVEL", "debug")
 
 	c, err := LoadConfigFrom(missingEnvFile(t))
@@ -200,9 +196,6 @@ func TestLoadConfigFromEnvVars(t *testing.T) {
 		}
 	}
 
-	if len(c.Discord.Scopes) != 2 || c.Discord.Scopes[0] != "identify" || c.Discord.Scopes[1] != "email" {
-		t.Errorf("Discord.Scopes = %v, want [identify email]", c.Discord.Scopes)
-	}
 }
 
 func TestLoadConfigLoggingOptions(t *testing.T) {
@@ -586,39 +579,6 @@ func TestGetEnvBool(t *testing.T) {
 			t.Error("getEnvBool() = false, want default true")
 		}
 	})
-}
-
-func TestParseEnvStringArray(t *testing.T) {
-	defaults := []string{"identify", "email"}
-
-	tests := []struct {
-		name string
-		set  string
-		want []string
-	}{
-		{name: "no env var", set: "", want: defaults},
-		{name: "whitespace only", set: "   ", want: defaults},
-		{name: "single value", set: "identify", want: []string{"identify"}},
-		{name: "multiple values", set: "identify,email", want: []string{"identify", "email"}},
-		{name: "trims spaces", set: " identify , email ", want: []string{"identify", "email"}},
-		{name: "skips empty entries", set: "identify,,email", want: []string{"identify", "email"}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("CONFIG_TEST_SCOPES", tt.set)
-
-			got := parseEnvStringArray("CONFIG_TEST_SCOPES", defaults)
-			if len(got) != len(tt.want) {
-				t.Fatalf("parseEnvStringArray() = %v, want %v", got, tt.want)
-			}
-			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Fatalf("parseEnvStringArray() = %v, want %v", got, tt.want)
-				}
-			}
-		})
-	}
 }
 
 func TestIsValidLogLevel(t *testing.T) {

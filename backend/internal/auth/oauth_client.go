@@ -33,7 +33,7 @@ func OAuthConfig(cfg config.Config) (*oauth2.Config, error) {
 		ClientID:     cfg.Discord.ClientID,
 		ClientSecret: cfg.Discord.ClientSecret,
 		RedirectURL:  cfg.Discord.RedirectURI,
-		Scopes:       append([]string(nil), cfg.Discord.Scopes...),
+		Scopes:       []string{"identify"},
 		Endpoint: oauth2.Endpoint{
 			AuthURL:   discordAPIBaseURL + "/oauth2/authorize",
 			TokenURL:  discordTokenURL,

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"net/http"
-	"reflect"
 	"testing"
 	"time"
 
@@ -14,7 +13,6 @@ func TestOAuthConfig(t *testing.T) {
 	cfg.Discord.ClientID = "client-id"
 	cfg.Discord.ClientSecret = "client-secret"
 	cfg.Discord.RedirectURI = "https://example.test/auth/callback"
-	cfg.Discord.Scopes = []string{"identify", "email"}
 
 	got, err := OAuthConfig(*cfg)
 	if err != nil {
@@ -30,8 +28,8 @@ func TestOAuthConfig(t *testing.T) {
 	if got.RedirectURL != cfg.Discord.RedirectURI {
 		t.Errorf("RedirectURL = %q, want %q", got.RedirectURL, cfg.Discord.RedirectURI)
 	}
-	if !reflect.DeepEqual(got.Scopes, cfg.Discord.Scopes) {
-		t.Errorf("Scopes = %v, want %v", got.Scopes, cfg.Discord.Scopes)
+	if len(got.Scopes) != 1 || got.Scopes[0] != "identify" {
+		t.Errorf("Scopes = %v, want [identify]", got.Scopes)
 	}
 	if got.Endpoint.AuthURL == "" || got.Endpoint.TokenURL == "" {
 		t.Errorf("Discord OAuth endpoint URLs must be configured, got %+v", got.Endpoint)

@@ -404,9 +404,9 @@ Both checks run in parallel with a shared two-second timeout. The endpoint was s
   - Nano account-vs-wallet terminology and sendable public account identifiers
 
 ### Step 9.2: Add README
-- [ ] Update `README.md` with:
-  - Build instructions
-  - Configuration guide
+- [x] Update `README.md` with:
+  - Build and local startup instructions
+  - Link to the configuration and deployment notes in `.env.example`
 
 ---
 

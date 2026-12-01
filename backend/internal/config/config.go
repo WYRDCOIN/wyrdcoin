@@ -34,7 +34,6 @@ type Config struct {
 		ClientID     string
 		ClientSecret string
 		RedirectURI  string
-		Scopes       []string
 	}
 
 	// Logging configuration
@@ -75,12 +74,10 @@ func DefaultConfig() *Config {
 			ClientID     string
 			ClientSecret string
 			RedirectURI  string
-			Scopes       []string
 		}{
 			ClientID:     "",
 			ClientSecret: "",
 			RedirectURI:  "http://localhost:8080/auth/callback",
-			Scopes:       []string{"identify", "email"},
 		},
 		Logging: struct {
 			Level   string
@@ -142,7 +139,6 @@ func LoadConfigFrom(envFile string) (*Config, error) {
 	config.Discord.ClientID = getEnv("DISCORD_CLIENT_ID", config.Discord.ClientID)
 	config.Discord.ClientSecret = getEnv("DISCORD_CLIENT_SECRET", config.Discord.ClientSecret)
 	config.Discord.RedirectURI = getEnv("DISCORD_REDIRECT_URI", config.Discord.RedirectURI)
-	config.Discord.Scopes = parseEnvStringArray("DISCORD_SCOPES", config.Discord.Scopes)
 
 	config.Logging.Level = getEnv("LOG_LEVEL", config.Logging.Level)
 	config.Logging.File = getEnv("LOG_FILE", config.Logging.File)
@@ -214,23 +210,6 @@ func getEnvBool(key string, defaultValue bool) bool {
 	if value := os.Getenv(key); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			return parsed
-		}
-	}
-	return defaultValue
-}
-
-// parseEnvStringArray parses a comma-separated environment variable into a string array.
-func parseEnvStringArray(key string, defaultValue []string) []string {
-	if value := os.Getenv(key); value != "" {
-		var result []string
-		for _, v := range strings.Split(value, ",") {
-			v = strings.TrimSpace(v)
-			if v != "" {
-				result = append(result, v)
-			}
-		}
-		if len(result) > 0 {
-			return result
 		}
 	}
 	return defaultValue
