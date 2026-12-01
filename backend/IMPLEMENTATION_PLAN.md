@@ -173,12 +173,12 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Create tests for account functions
 
 ### Step 2.3: Implement Transaction Functions
-- [ ] Create `internal/blockchain/transactions.go` with:
-  - SendTransaction (with work generation)
+- [x] Create `internal/blockchain/transactions.go` with:
+  - SendTransaction (with supplied work; generation is handled in Step 2.4)
   - GetTransactionStatus
   - GetBlock
   - VerifyBlock
-- [ ] Create tests for transaction functions
+- [x] Create tests for transaction functions
 
 ### Step 2.4: Add Work Generation
 - [ ] Create `internal/blockchain/work.go` with:
