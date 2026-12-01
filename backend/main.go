@@ -12,6 +12,7 @@ import (
 	"github.com/wrydcoin/backend/internal/api"
 	"github.com/wrydcoin/backend/internal/config"
 	"github.com/wrydcoin/backend/internal/db"
+	apperrors "github.com/wrydcoin/backend/internal/errors"
 	"github.com/wrydcoin/backend/internal/logging"
 )
 
@@ -43,13 +44,13 @@ func NewApplication() (*Application, error) {
 	// Load configuration
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		return nil, fmt.Errorf("failed to load configuration: %w", err)
+		return nil, apperrors.Wrap("failed to load configuration", http.StatusInternalServerError, err)
 	}
 
 	// Initialize logger
 	logger, err := newLogger(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize logger: %w", err)
+		return nil, apperrors.Wrap("failed to initialize logger", http.StatusInternalServerError, err)
 	}
 
 	// Any failure after this point must still release the log file.
@@ -68,7 +69,7 @@ func NewApplication() (*Application, error) {
 	// Initialize database connection
 	dbConn, err := db.Connect(db.DatabaseConfig{DSN: cfg.Database.DSN})
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect to database: %w", err)
+		return nil, apperrors.Wrap("failed to connect to database", http.StatusServiceUnavailable, err)
 	}
 
 	success = true
@@ -128,7 +129,7 @@ func (app *Application) Run() error {
 	case err := <-serveErr:
 		if err != nil {
 			app.logger.Error("Server stopped: %v", err)
-			return fmt.Errorf("server error: %w", err)
+			return apperrors.Wrap("server failed", http.StatusServiceUnavailable, err)
 		}
 	case sig := <-quit:
 		app.logger.Info("Received signal %s, shutting down server...", sig)

@@ -73,12 +73,12 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Create test for logger initialization
 
 ### Step 0.7: Create Error Handling Package
-- [ ] Create `internal/errors/errors.go` with:
+- [x] Create `internal/errors/errors.go` with:
   - Custom error type
   - HTTP error responses
   - Error constants and codes
-- [ ] Update main.go to use custom errors
-- [ ] Create test for error handling
+- [x] Update main.go to use custom errors
+- [x] Create test for error handling
 
 ### Step 0.8: Set Up Build Commands (Makefile)
 - [ ] Create `Makefile` with:
