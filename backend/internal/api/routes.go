@@ -41,16 +41,6 @@ func SetupRoutesWithWallet(authHandler *handlers.AuthHandler, walletHandler *han
 func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *handlers.WalletHandler, transferHandler *handlers.TransferHandler, sessions auth.SessionStore, userLookup ...WalletUserResolver) *http.ServeMux {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", http.MethodGet)
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("OK"))
-	})
-
 	register := func(pattern string, handler http.HandlerFunc, method string) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != method {

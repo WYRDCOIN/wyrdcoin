@@ -110,6 +110,7 @@ func NewApplication() (*Application, error) {
 	}
 	mux := api.SetupRoutesWithTransfers(authHandler, handlers.NewWalletHandler(walletService),
 		handlers.NewTransferHandler(transferService), sessions, users)
+	mux.Handle("/health", handlers.NewHealthHandler(app.db.Ping, app.nano.HealthCheck))
 	limiter, err := middleware.NewRateLimiter(60, time.Second, 4096)
 	if err != nil {
 		return nil, apperrors.Wrap("failed to initialize rate limiter", http.StatusInternalServerError, err)

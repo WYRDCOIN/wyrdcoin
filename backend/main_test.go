@@ -175,6 +175,55 @@ func TestBrowserSessionReachesWalletRoutes(t *testing.T) {
 	}
 }
 
+func TestApplicationHealth(t *testing.T) {
+	setTestEnv(t)
+	nano := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || r.Method != http.MethodPost || req["action"] != "version" {
+			t.Errorf("unexpected Nano health request: %v (%v)", req, err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, `{"rpc_version":"1"}`)
+	}))
+	defer nano.Close()
+	t.Setenv("NANO_RPC_URL", nano.URL)
+	app, err := NewApplication()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeApplication(app)
+
+	assertHealth := func(code int, status, database, node string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		app.router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+		if w.Code != code || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("health response: %d, headers %v, body %s", w.Code, w.Header(), w.Body.String())
+		}
+		var got map[string]string
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got) != 3 || got["status"] != status || got["database"] != database || got["node"] != node {
+			t.Errorf("health = %s (%v), want status=%s database=%s node=%s", w.Body.String(), err, status, database, node)
+		}
+	}
+	assertHealth(http.StatusOK, "ok", "ok", "ok")
+
+	for _, method := range []string{http.MethodPost, http.MethodHead} {
+		w := httptest.NewRecorder()
+		app.router.ServeHTTP(w, httptest.NewRequest(method, "/health", nil))
+		if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodGet {
+			t.Errorf("%s /health = %d (Allow: %s), want 405 (Allow: GET)", method, w.Code, w.Header().Get("Allow"))
+		}
+	}
+
+	if err := app.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	assertHealth(http.StatusServiceUnavailable, "unavailable", "unavailable", "ok")
+	nano.Close()
+	assertHealth(http.StatusServiceUnavailable, "unavailable", "unavailable", "unavailable")
+}
+
 // TestNewApplicationUsesEnvConfig verifies the loaded config reflects the environment.
 func TestNewApplicationUsesEnvConfig(t *testing.T) {
 	setTestEnv(t)
@@ -215,7 +264,7 @@ func TestNewApplicationFileLogging(t *testing.T) {
 	}
 
 	app.logger.Info("hello from main")
-	app.router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
+	app.router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/auth/callback", nil))
 
 	if err := app.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
@@ -228,7 +277,7 @@ func TestNewApplicationFileLogging(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
-	for _, entry := range []string{"[INFO] hello from main", `event=http_request method="GET" route="/health" status=200`} {
+	for _, entry := range []string{"[INFO] hello from main", `event=http_request method="GET" route="/auth/callback" status=400`} {
 		if !strings.Contains(string(data), entry) {
 			t.Errorf("log file = %q, want it to contain %q", string(data), entry)
 		}

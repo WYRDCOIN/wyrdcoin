@@ -385,9 +385,11 @@ The web client and API will share one browser origin (the same scheme, host, and
 - [x] Verify that an issued session cookie reaches protected wallet routes. The application test obtains a cookie from session refresh, reads a balance from a mock Nano node, and verifies that cross-origin cookie-authenticated writes and bearer-only authentication are rejected.
 
 ### Step 8.2: Create Health Check
-- [ ] Implement GET /health endpoint
-- [ ] Add database health check
-- [ ] Add blockchain health check
+- [x] Implement unauthenticated `GET /health` returning JSON (`200` when ready, `503` when a dependency is unavailable)
+- [x] Ping SQLite
+- [x] Verify Nano RPC with the read-only `version` action
+
+Both checks run in parallel with a shared two-second timeout. The endpoint was smoke-tested with a fresh SQLite database and the local Nano node at `http://[::1]:45000`.
 
 ---
 
@@ -405,8 +407,6 @@ The web client and API will share one browser origin (the same scheme, host, and
 - [ ] Update `README.md` with:
   - Build instructions
   - Configuration guide
-  - Usage examples
-  - API endpoints
 
 ---
 

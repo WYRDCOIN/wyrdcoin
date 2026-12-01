@@ -17,6 +17,22 @@ The current configured address is `users.nano_account`. Do not expose Nano priva
 - Nano amounts and balances are decimal strings in raw units. Clients should preserve them as strings; converting to JavaScript numbers can lose precision. Account addresses (Nano `nano_...` values) are the public identifiers used to receive/send funds.
 - Error response shape is `{ "message": "..." }`. Unknown/internal errors return a generic message rather than exposing implementation details.
 
+## Health check
+
+`GET /health` is unauthenticated. It pings SQLite and calls Nano's read-only `version` RPC in parallel with a shared two-second timeout. Both dependencies must pass for `200 OK`:
+
+```json
+{"status":"ok","database":"ok","node":"ok"}
+```
+
+If either check fails or times out, the endpoint returns `503 Service Unavailable`. For example, if Nano is unreachable:
+
+```json
+{"status":"unavailable","database":"ok","node":"unavailable"}
+```
+
+Responses are not cached and do not expose internal error details. Other methods return `405 Method Not Allowed`.
+
 ## Wallet overview
 
 `GET /wallet`
