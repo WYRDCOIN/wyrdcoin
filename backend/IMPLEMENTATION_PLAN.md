@@ -216,9 +216,9 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 ## Phase 3: Authentication (Discord OAuth)
 
 ### Step 3.1: Set Up Discord Dependencies
-- [ ] Add `golang.org/x/oauth2` for OAuth2 flow
-- [ ] Add session management library or use standard library `net/http` sessions
-- [ ] Add http-client for Discord API
+- [x] Add `golang.org/x/oauth2` for OAuth2 flow
+- [x] Add session management library or use standard library `net/http` sessions
+- [x] Add http-client for Discord API
 
 ### Step 3.2: Create Auth Models
 - [ ] Create `internal/models/discord_user.go` with:
