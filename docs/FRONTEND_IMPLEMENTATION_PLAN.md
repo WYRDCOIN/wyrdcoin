@@ -95,11 +95,43 @@
   - If the response is lost or the server reports an internal error, don't retry automatically. Ask the user to check their balance and history first.
   - **Verify:** Rapid clicks trigger one submit. Success, stale intent, expiry, and uncertain outcomes each show the correct next action.
 
+## Receive flow
+
+A confirmed send makes funds **available to claim**; it does not increase the recipient’s spendable balance. The recipient must sign and publish a separate receive transaction, including for the first claim that opens a new ledger account. Creating a wallet at sign-in does not open that account. This is enforced by the bundled node’s [state-block validation](../node/nano-node/nano/secure/ledger_processor.cpp#L334).
+
+- [ ] **11a. Lead with total funds and show what is spendable.**
+  - Expose the confirmed, unclaimed incoming total from the same node balance read, including for accounts that have never been opened. Show **Total funds** first, with **Available to spend** and **Incoming** directly below it. Calculate the total with exact integer arithmetic and display all amounts in raw units. Never use the combined total to authorize a send, or show an unknown incoming amount as zero.
+  - Explain that incoming funds become spendable when the wallet claims them. Keep individual transfers one click away: add an authenticated, account-scoped read of confirmed unclaimed transfers with bounded pagination. Show the source reference, sender when available, and exact amount. Keep unclaimed transfers out of the recipient’s transaction history and distinguish an empty list from a failed read.
+  - **Verify:** After a confirmed dev send of `"40"` to a newly enrolled wallet, total funds and incoming both show `"40"`, available to spend stays `"0"`, and history stays empty. Claiming moves the amount from incoming to spendable without changing the total. Another user cannot read that account’s incoming list through the wallet API.
+
+- [ ] **11b. Prepare and sign one reviewed claim locally.**
+  - Bind a short-lived, one-time receive intent to the signed-in user, recipient account, and selected incoming transaction. The server must verify that the source is confirmed and still claimable by that account, and take the amount from the ledger, not the client.
+  - Prepare a template that increases the spendable balance by exactly the incoming amount and references the source send. Preserve the current representative for an opened account; use a documented default representative for a first claim. For an opened account, use the current frontier as the predecessor and work root. For a first claim, use a zero predecessor and the recipient’s public key as the work root.
+  - Return the work threshold for the prepared claim. Choose it using the configured network and the effective ledger version (the higher of the recipient’s and source’s versions), or use a documented conservative threshold valid for both. Do not blindly use the node’s advertised receive minimum: the bundled node uses the earlier threshold for pre-upgrade blocks.
+  - Use a receive-specific validator that checks the recipient, source reference, exact resulting balance, representative, and work root before signing. Keep each claim independently validated even when several are authorized together. Reuse the local signing and work workers; never send the passphrase or signing key to the server.
+  - **Verify:** Wrong keys, changed source or amount, and malformed first-claim templates are rejected. Known fixtures cover both first and subsequent claims. Canceling, signing out, or expiring the intent stops local work and prevents submission.
+
+- [ ] **11c. Submit signed claims and refresh the wallet.**
+  - Submit only the intent ID, signature, and work. Recheck the recipient’s frontier (or that the account is still unopened) and that the source remains claimable. Consume the intent once and serialize sends and claims from the same page. Stop on stale or expired state; refresh and prepare a new intent before continuing. Require a fresh review for any affected send.
+  - Refresh the incoming list and spendable balance on success, and make the new history entry visible on reload. Distinguish acceptance from confirmation. After an uncertain result, refresh balance, incoming funds, and history before offering a retry; never resubmit automatically.
+  - **Verify:** On an isolated dev node, a browser-signed first claim opens the recipient account and credits exactly the incoming amount. A subsequent claim adds to that balance. A replay, wrong recipient signature, or already-claimed source cannot credit funds again.
+
+- [ ] **11d. Claim incoming funds with one unlock.**
+  - Extend the one-signature unlock to a short, account-scoped in-memory unlock in the dedicated signing worker. Lock on explicit lock, idle or absolute timeout, sign-out, account change, or page exit. Automatic activity must not extend the unlock. Never persist the key or unlock silently at sign-in.
+  - Offer **Automatically claim incoming funds while this wallet is unlocked** as an explicit preference. While enabled and unlocked, check for confirmed incoming funds on unlock and during normal wallet refreshes. Also provide **Unlock to claim incoming funds** to claim everything waiting with one passphrase prompt, without requiring a send or a confirmation for each transfer.
+  - Process claims one at a time, preparing each against the latest account state. Stop preparing or submitting new claims when the wallet locks, the user cancels, or a result is uncertain. An already submitted claim may still complete; refresh before continuing. Show useful progress and leave any remaining amount under **Incoming**.
+  - **Verify:** One unlock can claim multiple transfers. New incoming funds are auto-claimed only while the wallet is unlocked and the preference is enabled. Lock, cancel, timeout, and sign-out stop the queue; an uncertain response does not trigger an automatic retry.
+
+- [ ] **11e. Reuse the send unlock for claims.**
+  - If the spendable amount covers the send, submit the reviewed send first. Once the node accepts it and the updated account state is available, process incoming claims while still unlocked if auto-claim is enabled. Do not make the send wait for unrelated claims or start claims after an uncertain send response.
+  - If incoming funds could cover a shortfall, explain that those funds must be claimed first and ask for approval before unlocking. Claim enough to cover the send, then prepare and review the send against the refreshed spendable balance. Reuse the same unlock if it is still active. Never silently modify a reviewed send or skip its confirmation. If total funds cannot cover the send, show insufficient funds without prompting for a passphrase.
+  - **Verify:** A fully funded send goes first; a send that depends on incoming funds gets a fresh review after claims succeed. Canceling that review never submits the send. A stale or uncertain result cannot cause the wallet to continue into the next operation automatically.
+
 ## Release verification
 
 - [ ] **12. Add a browser smoke test and update setup docs.**
-  - Test sign-in, dashboard, history navigation and pagination, a successful send, and session expiry.
-  - Use stubs for deterministic checks. Use a funded dev-only account for a real local-signing send. Never use real funds in tests.
+  - Test sign-in, the total and spendable breakdown, history navigation and pagination, batch claims from one unlock, both send paths, and session expiry.
+  - Use stubs for deterministic checks. Use a funded dev-only sender and a newly enrolled recipient to verify real local signing for sends and first and subsequent claims. Confirm incoming funds are visible in the total but not spendable before the claim. Never use real funds in tests.
   - Check keyboard navigation, narrow layouts, and readable status and error messages.
   - Update `frontend/README.md` and the root setup instructions. Include same-origin run steps, test steps, and the provisioning limitation. Note that serving the frontend does not require `npm install`.
   - **Verify:** A second developer can follow the docs, run the wallet, and complete the smoke test.
