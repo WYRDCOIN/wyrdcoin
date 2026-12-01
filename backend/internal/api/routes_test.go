@@ -268,7 +268,17 @@ func (routeClaimOperations) PrepareClaim(_ context.Context, userID int64, accoun
 	return &services.ClaimTemplate{ClaimID: "prepared-claim"}, nil
 }
 
-func TestClaimRouteOnlyPreparesAuthenticatedClaims(t *testing.T) {
+func (routeClaimOperations) SubmitPreparedClaim(_ context.Context, userID int64, account, claimID, signature, work string) (string, error) {
+	if userID != 7 || account != "nano_route" || signature != "sig" || work != "work" {
+		return "", errors.New("unexpected claim submission")
+	}
+	if claimID != "prepared-claim" {
+		return "", services.ErrClaimIntentUnavailable
+	}
+	return strings.Repeat("B", 64), nil
+}
+
+func TestClaimRoutesRequireAuthAndDispatch(t *testing.T) {
 	sessions := auth.NewMemorySessionStore()
 	user, err := sessions.Create(models.DiscordUser{DiscordID: "discord-wallet"}, time.Hour)
 	if err != nil {
@@ -277,6 +287,7 @@ func TestClaimRouteOnlyPreparesAuthenticatedClaims(t *testing.T) {
 	mux := SetupRoutesWithTransfers(nil, nil, handlers.NewTransferHandler(routeClaimOperations{}), sessions, routeWalletUsers{})
 	const path = "/wallet/nano_route/claim"
 	body := `{"reference":"` + strings.Repeat("A", 64) + `"`
+	const submit = `{"claim_id":"prepared-claim","signature":"sig","work":"work"`
 	for _, tc := range []struct {
 		path, body    string
 		authenticated bool
@@ -285,7 +296,10 @@ func TestClaimRouteOnlyPreparesAuthenticatedClaims(t *testing.T) {
 		{path + "/prepare", body + `}`, false, http.StatusUnauthorized},
 		{path + "/prepare", body + `}`, true, http.StatusOK},
 		{path + "/prepare", body + `,"amount":"40"}`, true, http.StatusBadRequest},
-		{path, `{"claim_id":"prepared-claim","signature":"not-submitted","work":"not-submitted"}`, true, http.StatusNotFound},
+		{path, submit + `}`, false, http.StatusUnauthorized},
+		{path, submit + `}`, true, http.StatusOK},
+		{path, submit + `,"block":{}}`, true, http.StatusBadRequest},
+		{path, `{"claim_id":"used","signature":"sig","work":"work"}`, true, http.StatusConflict},
 	} {
 		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
 		if tc.authenticated {

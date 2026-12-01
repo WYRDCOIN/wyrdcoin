@@ -25,11 +25,11 @@ export function createIncomingView({status, list, more, reviewClaim}) {
     more.disabled = false;
   }
 
-  async function loadMore() {
+  async function loadPage(refreshSignal) {
     if (!account || pending || more.hidden) return;
     const request = new AbortController();
     pending = request;
-    const {signal} = request;
+    const signal = refreshSignal ? AbortSignal.any([request.signal, refreshSignal]) : request.signal;
     more.disabled = true;
     status.textContent = 'Loading incoming transfers…';
     try {
@@ -69,8 +69,9 @@ export function createIncomingView({status, list, more, reviewClaim}) {
       status.textContent = seen.size ? (cursor ? '' : 'No more incoming transfers.') : 'No confirmed incoming transfers.';
       more.textContent = 'Load more incoming transfers';
       more.hidden = !cursor;
+      return true;
     } catch (error) {
-      if (signal.aborted || error.status === 401) return;
+      if (request.signal.aborted || error.status === 401) return;
       status.textContent = 'Could not load incoming transfers. Try again.';
       more.textContent = 'Retry incoming transfers';
     } finally {
@@ -89,5 +90,8 @@ export function createIncomingView({status, list, more, reviewClaim}) {
   }
 
   reset();
-  return {setAccount, loadMore, reset};
+  return {setAccount, loadMore: () => loadPage(), reset, refresh(id, signal) {
+    setAccount(id);
+    return loadPage(signal);
+  }};
 }

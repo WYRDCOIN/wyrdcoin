@@ -96,7 +96,15 @@ Send only `{"reference":"<source transaction reference>"}`. The caller must own 
 
 The response contains an opaque `claim_id`, its `expires_at`, the exact decimal `amount`, the ledger snapshot's `previous` and `representative`, `work_root`, `work_threshold`, and the unsigned `block`. An opened account keeps its representative and uses its current frontier as both predecessor and work root. A first claim uses the recipient as its own default representative, a zero predecessor, and the recipient's public key as the work root. The threshold is the configured node's base difficulty (`network_minimum`), a conservative maximum valid for both earlier and upgraded receive blocks; it is not the advertised receive minimum.
 
-Preparation does not publish anything. The browser reviews one incoming transfer, unlocks the encrypted key and signs locally, and generates work in a worker. The current UI discards both results; there is no claim submission endpoint yet.
+Preparation does not publish anything. The browser reviews one incoming transfer, unlocks the encrypted key and signs locally, and generates work in a worker.
+
+### Submit a claim
+
+`POST /wallet/{accountId}/claim`
+
+Send only `{"claim_id":"<prepared ID>","signature":"<hex signature>","work":"<hex work>"}`. The server consumes the one-time intent scoped to the signed-in user and account, rechecks the recipient's frontier (or that the account is still unopened) and the confirmed, claimable source, and submits the stored block. The server never accepts the key, passphrase, or a replacement block.
+
+`200 OK` with `{"hash":"<transaction reference>"}` means the node accepted the claim, not that it is confirmed. Refresh wallet funds and incoming transfers; use transaction history to check confirmation. Invalid input or rejected signature/work returns `400 Bad Request`; an unowned account returns `404 Not Found`. An invalid, expired, used, or stale intent or an unavailable source returns `409 Conflict`: refresh and prepare a fresh claim. If the result is unknown (for example, a lost response or server error), refresh balance, incoming transfers, and history before making a new attempt. Never automatically resubmit.
 
 ## Transaction history
 

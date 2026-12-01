@@ -67,6 +67,25 @@ test('does not prepare a transfer without a sender, recipient, or positive integ
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test('does not prepare while another wallet operation owns the page', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => preparedResponse(new Date(Date.now() + 10_000).toISOString()));
+  let locked = true;
+  const {get, prepare, cancel} = sendFixture({beginOperation() {
+    if (locked) return;
+    locked = true;
+    return () => { locked = false; };
+  }});
+  await prepare();
+  assert.equal(fetch.mock.callCount(), 0);
+  locked = false;
+  await prepare();
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(get('review').hidden, false);
+  assert.equal(locked, true);
+  cancel();
+  assert.equal(locked, false);
+});
+
 test('updates field feedback and native validation on input, change, and reset without a request', t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected request'));
   const {get, view} = sendFixture();

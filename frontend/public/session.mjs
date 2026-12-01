@@ -1,7 +1,7 @@
 import {apiRequest, sessionEvents} from './api.mjs';
 import {createClaimView} from './claim.mjs';
 import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollment-client.mjs';
-import {createHistoryView} from './history.mjs';
+import {createHistoryView, fetchHistoryPage} from './history.mjs';
 import {createIncomingView, readWalletFunds} from './incoming.mjs';
 import {setupPassphraseValidation} from './passphrase-validation.mjs';
 import {setupPassphraseVisibility} from './passphrase-visibility.mjs';
@@ -21,17 +21,37 @@ const walletBalance = document.querySelector('#wallet-balance');
 const walletTotal = document.querySelector('#wallet-total');
 const walletIncoming = document.querySelector('#wallet-incoming');
 const claimSection = document.querySelector('#wallet-claim');
-const claimView = claimSection ? createClaimView(claimSection) : null;
+const sendSection = document.querySelector('#wallet-send');
+const incomingList = document.querySelector('#incoming-entries');
+let walletOperation;
+
+// Own the page's write flow from prepare through review and reconciliation.
+function beginOperation(kind) {
+  if (walletOperation) return;
+  walletOperation = kind;
+  sendSection.inert = kind === 'claim';
+  incomingList.inert = kind === 'send';
+  return () => {
+    walletOperation = undefined;
+    sendSection.inert = false;
+    incomingList.inert = false;
+  };
+}
+
+const claimView = claimSection ? createClaimView(claimSection, {
+  refreshWallet: refreshAfterClaim, beginOperation: () => beginOperation('claim'),
+}) : null;
 const incomingMore = document.querySelector('#incoming-more');
 const incomingView = incomingMore ? createIncomingView({
   status: document.querySelector('#incoming-status'),
-  list: document.querySelector('#incoming-entries'),
+  list: incomingList,
   more: incomingMore,
   reviewClaim: claimView?.prepare,
 }) : null;
 incomingMore?.addEventListener('click', incomingView.loadMore);
-const sendSection = document.querySelector('#wallet-send');
-const sendView = sendSection ? createSendView(sendSection, {refreshBalance}) : null;
+const sendView = sendSection ? createSendView(sendSection, {
+  refreshBalance, beginOperation: () => beginOperation('send'),
+}) : null;
 const historyLink = document.querySelector('#history-link');
 const historyStatus = document.querySelector('#history-status');
 const historyMore = document.querySelector('#history-more');
@@ -86,6 +106,21 @@ async function refreshBalance(accountId, signal) {
   const balance = renderFunds(data?.accounts?.[0], accountId);
   incomingView.setAccount(accountId);
   claimView?.setAccount(accountId, balance);
+  return balance;
+}
+
+async function refreshAfterClaim(accountId, operationSignal, checkHistory) {
+  const signal = AbortSignal.any([operationSignal, AbortSignal.timeout(15_000)]);
+  const data = await apiRequest('/wallet', {signal});
+  signal.throwIfAborted();
+  const balance = renderFunds(data?.accounts?.[0], accountId);
+  const [incomingLoaded] = await Promise.all([
+    incomingView.refresh(accountId, signal),
+    checkHistory ? fetchHistoryPage(accountId, '', signal) : undefined,
+  ]);
+  signal.throwIfAborted();
+  if (!incomingLoaded) throw new Error('Could not refresh incoming transfers.');
+  sendView.updateBalance(balance);
   return balance;
 }
 

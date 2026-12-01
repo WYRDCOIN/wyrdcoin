@@ -46,7 +46,7 @@ function renderTransaction(document, entry) {
   return row;
 }
 
-async function fetchPage(account, cursor, signal) {
+export async function fetchHistoryPage(account, cursor, signal) {
   const query = cursor ? `?${new URLSearchParams({next: cursor})}` : '';
   const page = await apiRequest(`/wallet/${encodeURIComponent(account)}/history${query}`, {signal});
   signal.throwIfAborted();
@@ -87,7 +87,7 @@ export function createHistoryView({status, list, more}) {
     status.textContent = 'Loading transactions…';
     let page;
     try {
-      page = await fetchPage(account, '', signal);
+      page = await fetchHistoryPage(account, '', signal);
     } catch (error) {
       if (current !== view || signal.aborted || error.status !== 404) throw error;
       status.textContent = 'This account is not available. Go back to your wallet and open its transaction history.';
@@ -108,7 +108,7 @@ export function createHistoryView({status, list, more}) {
     more.disabled = true;
     status.textContent = 'Loading older transactions…';
     try {
-      const page = await fetchPage(view.account, view.next, request.signal);
+      const page = await fetchHistoryPage(view.account, view.next, request.signal);
       if (current !== view) return;
       appendEntries(page.entries);
       view.next = page.next;

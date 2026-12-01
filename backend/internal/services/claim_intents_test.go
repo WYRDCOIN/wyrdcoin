@@ -81,3 +81,73 @@ func TestPrepareClaim(t *testing.T) {
 		t.Fatalf("unavailable source returned %v", err)
 	}
 }
+
+func TestSubmitPreparedClaim(t *testing.T) {
+	for _, name := range []string{"first", "subsequent", "expired", "wrong account", "now opened", "frontier changed", "source claimed", "amount changed", "bad signature", "lost response"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			service, user, nano, _ := newTransferServiceFixture(t)
+			database := service.usersDatabase()
+			if _, err := database.ExecContext(ctx, `UPDATE users SET nano_account = ? WHERE id = ?`, claimAccount, user.ID); err != nil {
+				t.Fatal(err)
+			}
+			ledger := &claimLedgerFixture{transferNanoFixture: nano, amount: "40"}
+			service.blockchain = ledger
+			nano.info = &blockchain.AccountInfo{Frontier: strings.Repeat("A", 64), Balance: "1", RepresentativeBlock: claimAccount}
+			if name == "first" || name == "now opened" {
+				nano.infoErr = &blockchain.RPCError{Message: "Account not found"}
+			}
+			prepared, err := service.PrepareClaim(ctx, user.ID, claimAccount, strings.Repeat("B", 64))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			account := claimAccount
+			wantErr := ErrClaimIntentUnavailable
+			var publishes bool
+			switch name {
+			case "first", "subsequent":
+				wantErr, publishes = nil, true
+			case "expired":
+				if _, err := database.ExecContext(ctx, `UPDATE claim_intents SET expires_at = 0`); err != nil {
+					t.Fatal(err)
+				}
+			case "wrong account":
+				account, wantErr = validTransferRecipient, ErrClaimAccountNotOwned
+			case "now opened":
+				nano.infoErr = nil
+			case "frontier changed":
+				nano.info.Frontier = strings.Repeat("C", 64)
+			case "source claimed":
+				ledger.err, wantErr = blockchain.ErrIncomingUnavailable, blockchain.ErrIncomingUnavailable
+			case "amount changed":
+				ledger.amount = "41"
+			case "bad signature":
+				nano.sendErr = &blockchain.RPCError{Message: "Bad signature"}
+				wantErr, publishes = ErrClaimRejected, true
+			case "lost response":
+				nano.sendErr = context.DeadlineExceeded
+				wantErr, publishes = context.DeadlineExceeded, true
+			}
+			signature, work := strings.Repeat("D", 128), strings.Repeat("E", 16)
+			got, err := service.SubmitPreparedClaim(ctx, user.ID, account, prepared.ClaimID, signature, work)
+			if !errors.Is(err, wantErr) || (err == nil && got != nano.hash) {
+				t.Fatalf("submission = (%q, %v), want error %v", got, err, wantErr)
+			}
+			var wantBlock blockchain.Block
+			if publishes {
+				wantBlock = prepared.Block
+				wantBlock.Signature, wantBlock.Work = signature, work
+			}
+			if nano.gotBlock != wantBlock {
+				t.Fatalf("published %+v, want %+v", nano.gotBlock, wantBlock)
+			}
+			if publishes {
+				nano.gotBlock = blockchain.Block{}
+				if _, err := service.SubmitPreparedClaim(ctx, user.ID, account, prepared.ClaimID, signature, work); !errors.Is(err, ErrClaimIntentUnavailable) || nano.gotBlock.Account != "" {
+					t.Fatalf("replay reached publication or returned unexpected error: %v", err)
+				}
+			}
+		})
+	}
+}

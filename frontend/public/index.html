@@ -60,12 +60,12 @@
             <dt>Incoming</dt>
             <dd id="wallet-incoming" data-wallet-data></dd>
           </dl>
-          <p>Incoming funds become spendable when your wallet claims them. Claiming is not yet available here.</p>
+          <p>Incoming funds become spendable once your claim is confirmed.</p>
           <p id="incoming-status" role="status"></p>
           <ul id="incoming-entries" class="history-entries" aria-label="Incoming transfers"></ul>
           <button id="incoming-more" type="button" hidden>Show incoming transfers</button>
           <section id="wallet-claim" aria-label="Claim incoming funds">
-            <p id="claim-status" role="status"></p>
+            <p id="claim-status" role="status" tabindex="-1"></p>
             <div id="claim-review" hidden>
               <h3 id="claim-heading" tabindex="-1">Review incoming claim</h3>
               <dl>
@@ -73,13 +73,13 @@
                 <dt>Amount</dt><dd id="claim-amount"></dd>
                 <dt>Expires</dt><dd id="claim-expiry"></dd>
               </dl>
-              <p>This step only signs locally. It does not publish the claim or change your balance.</p>
-              <form id="claim-unlock">
+              <p>Confirm to sign the claim on this device and publish it.</p>
+              <form id="claim-unlock" autocomplete="off">
                 <fieldset id="claim-fields">
                   <legend>Unlock wallet</legend>
                   <label for="claim-passphrase">Wallet passphrase</label>
                   <input id="claim-passphrase" type="password" required maxlength="256">
-                  <button type="submit">Sign claim locally</button>
+                  <button type="submit">Claim</button>
                 </fieldset>
               </form>
             </div>

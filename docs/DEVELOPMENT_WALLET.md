@@ -65,6 +65,12 @@ On the first run, expect `1` followed by the public account ID. If you get `0` w
 
 Open `http://localhost:8000/api/wallet` in the same browser. On fresh dev data, the first entry in `accounts` should have the public ID above and a `balance` of `"340282366920938463463374607431768211455"` (a decimal string in raw units). You do not need a signing key for this read.
 
+## Verify first and subsequent claims
+
+Use a separate test Discord identity with no assigned account on this same isolated dev instance. This time, choose **Create wallet** and save the test passphrase. Copy the new Account ID and use the dev send script below to send it `40`. Reload the dashboard after the send confirms. **Total funds** and **Incoming** should show `40`, and **Available to spend** should show `0`.
+
+Select **Show incoming transfers**, then **Review claim** on the transfer. Check the source and amount, enter the wallet passphrase, and choose **Confirm and claim**. The acceptance message gives a reference. Once the claim is confirmed, reload if necessary: spendable should be `40`, incoming should be `0`, and history should show the claim. Send another `17` with the same script and repeat; spendable should now be `57` and history should show both claims.
+
 ## Send test funds from the dev genesis account
 
 With the isolated node running, pass a recipient account ID and an amount in raw units to the fixture script. It uses Python 3's standard library and defaults to the bundled dev node's loopback RPC at `[::1]:45000`. This guide starts a separate node on `45001`, so pass that port explicitly:
@@ -86,4 +92,4 @@ From the repository root, extract the **published dev fixture only** from the bu
  grep -Eq '^[[:xdigit:]]{64}$' "$dev_dir/signing-key")
 ```
 
-If the last command fails, don't use the file. Never put signing keys in `.env`, API requests, browser storage, or commits. Keep Discord credentials in the Git-ignored `backend/.env`. When done, stop the backend and the dev node (`kill "$node_pid"` from the first shell), then delete the temporary directory. Self-service account provisioning and key recovery are out of scope.
+If the last command fails, don't use the file. Never put signing keys in `.env`, API requests, browser storage, or commits. Keep Discord credentials in the Git-ignored `backend/.env`. When done, stop the backend and the dev node (`kill "$node_pid"` from the first shell), then delete the temporary directory. The genesis fixture does not exercise self-service provisioning or key recovery.

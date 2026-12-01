@@ -54,7 +54,7 @@ function backupRequestMessage(status) {
   return 'Couldn’t load wallet backup. Try again.';
 }
 
-export function createSendView(section, {refreshBalance} = {}) {
+export function createSendView(section, {refreshBalance, beginOperation = () => () => {}} = {}) {
   const get = id => section.querySelector(`#send-${id}`);
   const form = get('form');
   const fields = get('fields');
@@ -74,6 +74,12 @@ export function createSendView(section, {refreshBalance} = {}) {
   let accountId, balance, pending, intent, expiryTimer;
   let submitting = false;
   let needsReload = false;
+  let releaseOperation;
+
+  function release() {
+    releaseOperation?.();
+    releaseOperation = undefined;
+  }
 
   function showFeedback(feedback, message, valid) {
     if (feedback.textContent !== message) feedback.textContent = message;
@@ -117,6 +123,7 @@ export function createSendView(section, {refreshBalance} = {}) {
     intent = undefined;
     submitting = false;
     clearTimeout(expiryTimer);
+    release();
     passphraseInput.value = '';
     status.textContent = '';
     render();
@@ -145,6 +152,8 @@ export function createSendView(section, {refreshBalance} = {}) {
       return;
     }
     const {recipient, amount} = draft;
+    releaseOperation = beginOperation();
+    if (!releaseOperation) return;
 
     const operation = new AbortController();
     pending = operation;
@@ -179,6 +188,7 @@ export function createSendView(section, {refreshBalance} = {}) {
         pending = undefined;
         render();
         if (intent) get('review-heading').focus();
+        else release();
       }
     }
   }
@@ -329,6 +339,7 @@ export function createSendView(section, {refreshBalance} = {}) {
       if (!signal.aborted) {
         submitting = false;
         intent = undefined;
+        if (!needsReload) release();
       }
     }
   }
@@ -351,5 +362,5 @@ export function createSendView(section, {refreshBalance} = {}) {
   unlockForm.addEventListener('submit', signTransfer);
   cancelButton.addEventListener('click', cancel);
   refreshValidation();
-  return {setAccount, reset: () => setAccount(undefined)};
+  return {setAccount, updateBalance: rawBalance => { balance = rawBalance; }, reset: () => setAccount(undefined)};
 }

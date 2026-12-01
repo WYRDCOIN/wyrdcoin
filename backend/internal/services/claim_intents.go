@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -15,8 +17,11 @@ import (
 const zeroPrevious = "0000000000000000000000000000000000000000000000000000000000000000"
 
 var (
-	ErrInvalidClaimSource   = errors.New("invalid incoming source reference")
-	ErrClaimAccountNotOwned = errors.New("account does not belong to authenticated user")
+	ErrInvalidClaimSource     = errors.New("invalid incoming source reference")
+	ErrClaimAccountNotOwned   = errors.New("account does not belong to authenticated user")
+	ErrClaimIntentUnavailable = errors.New("claim intent is invalid, expired, already used, or stale")
+	ErrInvalidClaimSubmission = errors.New("invalid claim ID, signature, or work")
+	ErrClaimRejected          = errors.New("claim signature or work was rejected")
 )
 
 // ClaimTemplate contains the unsigned block and the ledger snapshot used to
@@ -113,6 +118,96 @@ func (s *TransferService) PrepareClaim(ctx context.Context, userID int64, accoun
 	}
 	return &ClaimTemplate{ClaimID: id, ExpiresAt: expiry, Amount: incoming.String(), Previous: previous,
 		Representative: representative, WorkRoot: root, WorkThreshold: threshold, Block: block}, nil
+}
+
+// SubmitPreparedClaim consumes the scoped intent before attempting publication.
+// The node still makes the final atomic ledger checks and verifies the signature.
+func (s *TransferService) SubmitPreparedClaim(ctx context.Context, userID int64, account, id, signature, work string) (string, error) {
+	if err := s.validate(); err != nil {
+		return "", err
+	}
+	token, idErr := base64.RawURLEncoding.Strict().DecodeString(id)
+	sig, sigErr := hex.DecodeString(signature)
+	nonce, workErr := hex.DecodeString(work)
+	if idErr != nil || len(token) != 32 || sigErr != nil || len(sig) != 64 || workErr != nil || len(nonce) != 8 {
+		return "", ErrInvalidClaimSubmission
+	}
+	user, err := s.users.GetUserByID(ctx, userID)
+	if err != nil {
+		return "", fmt.Errorf("get claim user: %w", err)
+	}
+	if account == "" || account != strings.TrimSpace(user.NanoAccount) {
+		return "", ErrClaimAccountNotOwned
+	}
+	database := s.usersDatabase()
+	ledger, ok := s.blockchain.(interface {
+		GetClaimableAmount(context.Context, string, string) (string, error)
+	})
+	if database == nil || !ok {
+		return "", errors.New("claim submission is unavailable")
+	}
+	var source, amount, rawBlock string
+	var expiry int64
+	err = database.QueryRowContext(ctx, `DELETE FROM claim_intents
+		WHERE token_hash = ? AND user_id = ? AND account = ? AND expires_at > ?
+		RETURNING source_reference, amount, block_json, expires_at`,
+		hashTransferID(id), userID, account, time.Now().UnixMilli()).Scan(&source, &amount, &rawBlock, &expiry)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrClaimIntentUnavailable
+	}
+	if err != nil {
+		return "", fmt.Errorf("consume claim intent: %w", err)
+	}
+	var block blockchain.Block
+	if err := jsonUnmarshalTransferBlock(rawBlock, &block); err != nil {
+		return "", fmt.Errorf("decode claim intent: %w", err)
+	}
+	info, err := s.blockchain.GetAccountInfo(ctx, account, true)
+	balance := "0"
+	switch {
+	case blockchain.IsUnopenedAccount(err):
+		if block.Previous != zeroPrevious {
+			return "", ErrClaimIntentUnavailable
+		}
+	case err != nil:
+		return "", fmt.Errorf("check claim account state: %w", err)
+	default:
+		if info == nil {
+			return "", errors.New("missing claim account state")
+		}
+		if block.Previous == zeroPrevious || !strings.EqualFold(info.Frontier, block.Previous) || info.RepresentativeBlock != block.Representative {
+			return "", ErrClaimIntentUnavailable
+		}
+		balance = info.Balance
+	}
+	claimable, err := ledger.GetClaimableAmount(ctx, account, source)
+	if err != nil {
+		return "", err
+	}
+	incoming, validAmount := claimAmount(claimable)
+	current, validBalance := claimAmount(balance)
+	if !validAmount || !validBalance {
+		return "", errors.New("invalid claim balance or amount")
+	}
+	if incoming.String() != amount || new(big.Int).Add(current, incoming).String() != block.Balance || time.Now().UnixMilli() >= expiry {
+		return "", ErrClaimIntentUnavailable
+	}
+	block.Signature, block.Work = signature, work
+	hash, err := s.blockchain.SendTransaction(ctx, block)
+	if err != nil {
+		var rpcErr *blockchain.RPCError
+		if errors.As(err, &rpcErr) {
+			switch rpcErr.Message {
+			case "Bad signature", "Block work is insufficient":
+				return "", ErrClaimRejected
+			case "Fork", "Unreceivable", "Gap previous block", "Gap source block", "Old block":
+				return "", ErrClaimIntentUnavailable
+			}
+		}
+		return "", fmt.Errorf("publish claim: %w", err)
+	}
+	// Wallet history is read from the ledger, including unconfirmed entries.
+	return hash, nil
 }
 
 func claimHash(s string) bool {

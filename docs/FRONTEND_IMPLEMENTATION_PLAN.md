@@ -111,7 +111,7 @@ A confirmed send makes funds **available to claim**; it does not increase the re
   - Use a receive-specific validator that checks the recipient, source reference, exact resulting balance, representative, and work root before signing. Keep each claim independently validated even when several are authorized together. Reuse the local signing and work workers; never send the passphrase or signing key to the server.
   - **Verify:** Wrong keys, changed source or amount, and malformed first-claim templates are rejected. Known fixtures cover both first and subsequent claims. Canceling, signing out, or expiring the intent stops local work and prevents submission.
 
-- [ ] **11c. Submit signed claims and refresh the wallet.**
+- [x] **11c. Submit signed claims and refresh the wallet.**
   - Submit only the intent ID, signature, and work. Recheck the recipient’s frontier (or that the account is still unopened) and that the source remains claimable. Consume the intent once and serialize sends and claims from the same page. Stop on stale or expired state; refresh and prepare a new intent before continuing. Require a fresh review for any affected send.
   - Refresh the incoming list and spendable balance on success, and make the new history entry visible on reload. Distinguish acceptance from confirmation. After an uncertain result, refresh balance, incoming funds, and history before offering a retry; never resubmit automatically.
   - **Verify:** On an isolated dev node, a browser-signed first claim opens the recipient account and credits exactly the incoming amount. A subsequent claim adds to that balance. A replay, wrong recipient signature, or already-claimed source cannot credit funds again.
