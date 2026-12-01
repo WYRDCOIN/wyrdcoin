@@ -8,7 +8,7 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 func TestMemorySessionStoreCreateGetDelete(t *testing.T) {

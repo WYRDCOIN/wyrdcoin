@@ -10,8 +10,8 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/wrydcoin/backend/internal/config"
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/config"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 const discordUserEndpoint = discordAPIBaseURL + "/users/@me"

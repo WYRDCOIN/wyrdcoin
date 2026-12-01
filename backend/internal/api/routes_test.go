@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wrydcoin/backend/handlers"
-	"github.com/wrydcoin/backend/internal/auth"
-	"github.com/wrydcoin/backend/internal/blockchain"
-	"github.com/wrydcoin/backend/internal/models"
-	"github.com/wrydcoin/backend/internal/services"
+	"github.com/wyrdcoin/backend/handlers"
+	"github.com/wyrdcoin/backend/internal/auth"
+	"github.com/wyrdcoin/backend/internal/blockchain"
+	"github.com/wyrdcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/services"
 )
 
 type routeAuthService struct{}

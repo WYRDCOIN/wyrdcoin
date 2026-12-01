@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wrydcoin/backend/internal/blockchain"
-	apperrors "github.com/wrydcoin/backend/internal/errors"
-	"github.com/wrydcoin/backend/internal/services"
-	"github.com/wrydcoin/backend/middleware"
+	"github.com/wyrdcoin/backend/internal/blockchain"
+	apperrors "github.com/wyrdcoin/backend/internal/errors"
+	"github.com/wyrdcoin/backend/internal/services"
+	"github.com/wyrdcoin/backend/middleware"
 )
 
 const (

@@ -9,16 +9,16 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/wrydcoin/backend/handlers"
-	"github.com/wrydcoin/backend/internal/api"
-	"github.com/wrydcoin/backend/internal/auth"
-	"github.com/wrydcoin/backend/internal/blockchain"
-	"github.com/wrydcoin/backend/internal/config"
-	"github.com/wrydcoin/backend/internal/db"
-	"github.com/wrydcoin/backend/internal/db/repositories"
-	apperrors "github.com/wrydcoin/backend/internal/errors"
-	"github.com/wrydcoin/backend/internal/logging"
-	"github.com/wrydcoin/backend/internal/services"
+	"github.com/wyrdcoin/backend/handlers"
+	"github.com/wyrdcoin/backend/internal/api"
+	"github.com/wyrdcoin/backend/internal/auth"
+	"github.com/wyrdcoin/backend/internal/blockchain"
+	"github.com/wyrdcoin/backend/internal/config"
+	"github.com/wyrdcoin/backend/internal/db"
+	"github.com/wyrdcoin/backend/internal/db/repositories"
+	apperrors "github.com/wyrdcoin/backend/internal/errors"
+	"github.com/wyrdcoin/backend/internal/logging"
+	"github.com/wyrdcoin/backend/internal/services"
 )
 
 // Application struct to hold dependencies

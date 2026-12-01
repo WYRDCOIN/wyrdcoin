@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wrydcoin/backend/internal/auth"
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/auth"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 func TestRequireAuthAttachesUserWithoutSessionSecrets(t *testing.T) {

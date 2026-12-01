@@ -9,8 +9,8 @@ import (
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/wrydcoin/backend/internal/db/migrations"
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/db/migrations"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 func newRepositoryTestDB(t *testing.T) *sql.DB {

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	apperrors "github.com/wrydcoin/backend/internal/errors"
+	apperrors "github.com/wyrdcoin/backend/internal/errors"
 )
 
 // BaseHandler provides shared JSON response helpers for HTTP handlers.

@@ -5,8 +5,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/wrydcoin/backend/internal/db/migrations"
-	"github.com/wrydcoin/backend/internal/db/repositories"
+	"github.com/wyrdcoin/backend/internal/db/migrations"
+	"github.com/wyrdcoin/backend/internal/db/repositories"
 )
 
 // Service owns a database connection and the repositories backed by it.

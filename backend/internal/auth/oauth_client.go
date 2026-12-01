@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/wrydcoin/backend/internal/config"
+	"github.com/wyrdcoin/backend/internal/config"
 )
 
 const (

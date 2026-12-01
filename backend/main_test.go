@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wrydcoin/backend/internal/logging"
+	"github.com/wyrdcoin/backend/internal/logging"
 )
 
 // setTestEnv pins every environment variable NewApplication reads, so neither

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wrydcoin/backend/internal/db/migrations"
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/db/migrations"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 // SQLiteSessionStore persists application sessions. Raw bearer tokens are

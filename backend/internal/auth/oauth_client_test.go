@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wrydcoin/backend/internal/config"
+	"github.com/wyrdcoin/backend/internal/config"
 )
 
 func TestOAuthConfig(t *testing.T) {

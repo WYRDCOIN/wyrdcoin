@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 func TestNewServiceInitializesMigrationsAndRepositories(t *testing.T) {

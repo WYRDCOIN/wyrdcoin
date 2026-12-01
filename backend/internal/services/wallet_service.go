@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wrydcoin/backend/internal/blockchain"
-	"github.com/wrydcoin/backend/internal/db/repositories"
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/blockchain"
+	"github.com/wyrdcoin/backend/internal/db/repositories"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 // WalletUserStore provides the user lookup required by WalletService.

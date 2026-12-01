@@ -5,13 +5,13 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/wrydcoin/backend/handlers"
-	"github.com/wrydcoin/backend/internal/auth"
-	"github.com/wrydcoin/backend/internal/db"
-	apperrors "github.com/wrydcoin/backend/internal/errors"
-	"github.com/wrydcoin/backend/internal/logging"
-	"github.com/wrydcoin/backend/internal/services"
-	"github.com/wrydcoin/backend/middleware"
+	"github.com/wyrdcoin/backend/handlers"
+	"github.com/wyrdcoin/backend/internal/auth"
+	"github.com/wyrdcoin/backend/internal/db"
+	apperrors "github.com/wyrdcoin/backend/internal/errors"
+	"github.com/wyrdcoin/backend/internal/logging"
+	"github.com/wyrdcoin/backend/internal/services"
+	"github.com/wyrdcoin/backend/middleware"
 )
 
 // SetupRoutes sets up the HTTP routes.

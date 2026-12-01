@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wrydcoin/backend/internal/config"
-	"github.com/wrydcoin/backend/internal/db"
+	"github.com/wyrdcoin/backend/internal/config"
+	"github.com/wyrdcoin/backend/internal/db"
 )
 
 // TestSetup contains resources shared by tests that need configuration and a database connection.

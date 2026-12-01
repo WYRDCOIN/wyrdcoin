@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/wrydcoin/backend/internal/blockchain"
-	"github.com/wrydcoin/backend/internal/db/migrations"
-	"github.com/wrydcoin/backend/internal/db/repositories"
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/blockchain"
+	"github.com/wyrdcoin/backend/internal/db/migrations"
+	"github.com/wyrdcoin/backend/internal/db/repositories"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 type walletStoreFixture struct {

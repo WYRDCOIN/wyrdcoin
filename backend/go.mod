@@ -1,4 +1,4 @@
-module github.com/wrydcoin/backend
+module github.com/wyrdcoin/backend
 
 go 1.25.11
 

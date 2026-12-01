@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wrydcoin/backend/internal/auth"
-	"github.com/wrydcoin/backend/internal/errors"
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/auth"
+	"github.com/wyrdcoin/backend/internal/errors"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 type contextKey struct{}

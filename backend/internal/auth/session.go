@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 const sessionTokenBytes = 32

@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	apperrors "github.com/wrydcoin/backend/internal/errors"
+	apperrors "github.com/wyrdcoin/backend/internal/errors"
 )
 
 func TestBaseHandlerWriteJSON(t *testing.T) {

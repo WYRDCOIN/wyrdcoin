@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wrydcoin/backend/internal/auth"
-	apperrors "github.com/wrydcoin/backend/internal/errors"
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/auth"
+	apperrors "github.com/wyrdcoin/backend/internal/errors"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 const (

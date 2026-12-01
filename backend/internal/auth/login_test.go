@@ -12,9 +12,9 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"golang.org/x/oauth2"
 
-	"github.com/wrydcoin/backend/internal/db/migrations"
-	"github.com/wrydcoin/backend/internal/db/repositories"
-	"github.com/wrydcoin/backend/internal/services"
+	"github.com/wyrdcoin/backend/internal/db/migrations"
+	"github.com/wyrdcoin/backend/internal/db/repositories"
+	"github.com/wyrdcoin/backend/internal/services"
 )
 
 func TestOAuthLoginResolvesSamePersistentUserAcrossLogins(t *testing.T) {

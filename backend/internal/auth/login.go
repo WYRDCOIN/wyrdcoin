@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/wrydcoin/backend/internal/models"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 // DiscordUserResolver associates an authenticated Discord profile with its
