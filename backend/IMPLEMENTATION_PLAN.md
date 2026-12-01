@@ -107,10 +107,10 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 ## Phase 1: Database Layer
 
 ### Step 1.1: Set Up SQLite Dependencies
-- [ ] Add SQLite driver: `github.com/mattn/go-sqlite3`
-- [ ] Add `github.com/golang-migrate/migrate/v4` for migrations
-- [ ] Create `go.sum` verification
-- [ ] Run `go mod tidy`
+- [x] Add SQLite driver: `github.com/mattn/go-sqlite3`
+- [x] Add `github.com/golang-migrate/migrate/v4` for migrations
+- [x] Create `go.sum` verification
+- [x] Run `go mod tidy`
 
 ### Step 1.2: Create Database Models
 - [ ] Create `internal/models/user.go` with User struct:

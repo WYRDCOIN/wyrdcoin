@@ -1,5 +1,9 @@
 module github.com/wrydcoin/backend
 
-go 1.21
+go 1.25.11
 
-require github.com/joho/godotenv v1.5.1
+require (
+	github.com/golang-migrate/migrate/v4 v4.20.1 // indirect
+	github.com/joho/godotenv v1.5.1
+	github.com/mattn/go-sqlite3 v1.14.53 // indirect
+)
