@@ -135,16 +135,16 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Create test for migration execution
 
 ### Step 1.5: Implement Repository Layer
-- [ ] Create `internal/db/repositories/user_repository.go` with:
+- [x] Create `internal/db/repositories/user_repository.go` with:
   - GetUserByID, GetUserByDiscordID
   - CreateUser, UpdateUser
   - UserExistsByDiscordID
-- [ ] Create `internal/db/repositories/transaction_repository.go` with:
+- [x] Create `internal/db/repositories/transaction_repository.go` with:
   - GetTransactionsByUser
   - GetTransactionByID
   - CreateTransaction
   - GetTransactionByHash
-- [ ] Create tests for repositories
+- [x] Create tests for repositories
 
 ### Step 1.6: Add Database Service
 - [ ] Create `internal/db/service.go` with:
