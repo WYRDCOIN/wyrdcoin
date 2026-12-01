@@ -165,12 +165,12 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Create test for client initialization
 
 ### Step 2.2: Implement Account Management
-- [ ] Create `internal/blockchain/accounts.go` with:
+- [x] Create `internal/blockchain/accounts.go` with:
   - GetAccountBalance
   - GetAccountHistory
   - GetAccountInfo
   - CheckAccountExists
-- [ ] Create tests for account functions
+- [x] Create tests for account functions
 
 ### Step 2.3: Implement Transaction Functions
 - [ ] Create `internal/blockchain/transactions.go` with:
