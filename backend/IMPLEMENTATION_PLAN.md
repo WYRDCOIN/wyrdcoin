@@ -355,11 +355,13 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 ## Phase 7: Error Handling & Middleware
 
 ### Step 7.1: Implement Rate Limiting
-- [ ] Create `middleware/ratelimit.go` with:
-  - In-memory rate limiter
+- [x] Create `middleware/ratelimit.go` with:
+  - Bounded in-memory rate limiter keyed by direct peer IP
   - Token bucket algorithm
-  - Rate limit headers
-- [ ] Create tests for rate limiter
+  - Rate limit headers and JSON `429` responses with `Retry-After`
+- [x] Create tests for rate limiter
+
+Apply the middleware to the server handler during Phase 8 wiring. It ignores forwarded headers, so clients sharing a reverse proxy also share a bucket unless client identity is resolved at a trusted boundary.
 
 ### Step 7.2: Implement Request Logging
 - [ ] Create `middleware/logging.go` with:
