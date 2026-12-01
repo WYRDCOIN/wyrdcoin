@@ -61,6 +61,8 @@ wyrdcoin/
 
 ## Getting Started
 
+For private staging on the NAS, see the [deployment runbook](deploy/README.md).
+
 ```bash
 # Clone and setup
 git clone <repo>
