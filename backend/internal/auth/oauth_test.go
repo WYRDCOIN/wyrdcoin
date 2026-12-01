@@ -47,7 +47,7 @@ func TestOAuthCompleteLogin(t *testing.T) {
 				t.Errorf("token code = %q, want auth-code", r.Form.Get("code"))
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"access_token":"access-token","token_type":"Bearer","expires_in":3600}`))
+			_, _ = w.Write([]byte(`{"access_token":"access-token","token_type":"Bearer","refresh_token":"refresh-token","expires_in":3600}`))
 		case "/users/@me":
 			profileRequested = true
 			if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
@@ -83,6 +83,7 @@ func TestOAuthCompleteLogin(t *testing.T) {
 	if token.AccessToken != "access-token" {
 		t.Errorf("access token = %q, want access-token", token.AccessToken)
 	}
+
 	if user.DiscordID != "discord-123" || user.Username != "tester" || !user.Verified {
 		t.Errorf("profile = %+v, want expected Discord profile", user)
 	}

@@ -18,7 +18,7 @@ func TestUpCreatesSchemaAndIsIdempotent(t *testing.T) {
 		t.Fatalf("second Up() error = %v", err)
 	}
 
-	for _, table := range []string{"users", "wallets", "transactions", "schema_migrations"} {
+	for _, table := range []string{"users", "wallets", "transactions", "auth_sessions", "schema_migrations"} {
 		var count int
 		err := database.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&count)
 		if err != nil {
@@ -29,7 +29,7 @@ func TestUpCreatesSchemaAndIsIdempotent(t *testing.T) {
 		}
 	}
 
-	for _, index := range []string{"idx_wallets_user_id", "idx_transactions_user_id", "idx_transactions_hash"} {
+	for _, index := range []string{"idx_wallets_user_id", "idx_transactions_user_id", "idx_transactions_hash", "idx_auth_sessions_expires_at"} {
 		var count int
 		err := database.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, index).Scan(&count)
 		if err != nil {
@@ -62,18 +62,18 @@ func TestDownRollsBackLatestMigration(t *testing.T) {
 		t.Fatalf("Up() error = %v", err)
 	}
 	if err := Down(database); err != nil {
-		t.Fatalf("Down() error = %v", err)
+		t.Fatalf("Down() latest migration error = %v", err)
+	}
+	assertTableAbsence(t, database, "auth_sessions")
+	for _, table := range []string{"users", "wallets", "transactions"} {
+		assertTablePresence(t, database, table)
+	}
+	if err := Down(database); err != nil {
+		t.Fatalf("Down() initial migration error = %v", err)
 	}
 
-	for _, table := range []string{"users", "wallets", "transactions"} {
-		var count int
-		err := database.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&count)
-		if err != nil {
-			t.Fatalf("check for table %q: %v", table, err)
-		}
-		if count != 0 {
-			t.Errorf("table %q count after rollback = %d, want 0", table, count)
-		}
+	for _, table := range []string{"users", "wallets", "transactions", "auth_sessions"} {
+		assertTableAbsence(t, database, table)
 	}
 
 	if database.Ping() != nil {
@@ -87,6 +87,28 @@ func TestMigrationFunctionsRejectNilDatabase(t *testing.T) {
 	}
 	if err := Down(nil); err == nil {
 		t.Error("Down(nil) error = nil, want an error")
+	}
+}
+
+func assertTablePresence(t *testing.T, database *sql.DB, table string) {
+	t.Helper()
+	var count int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&count); err != nil {
+		t.Fatalf("check for table %q: %v", table, err)
+	}
+	if count != 1 {
+		t.Errorf("table %q count = %d, want 1", table, count)
+	}
+}
+
+func assertTableAbsence(t *testing.T, database *sql.DB, table string) {
+	t.Helper()
+	var count int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&count); err != nil {
+		t.Fatalf("check for table %q: %v", table, err)
+	}
+	if count != 0 {
+		t.Errorf("table %q count = %d, want 0", table, count)
 	}
 }
 

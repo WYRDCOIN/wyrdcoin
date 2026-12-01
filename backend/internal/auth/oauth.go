@@ -17,6 +17,7 @@ import (
 const discordUserEndpoint = discordAPIBaseURL + "/users/@me"
 
 // OAuthService handles Discord authorization, token exchange, and profile lookup.
+// Discord OAuth tokens are used transiently during login and are not persisted.
 type OAuthService struct {
 	config     *oauth2.Config
 	httpClient *http.Client

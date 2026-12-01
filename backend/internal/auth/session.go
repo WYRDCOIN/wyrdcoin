@@ -100,7 +100,26 @@ func (s *MemorySessionStore) Delete(token string) bool {
 	return true
 }
 
-// Login exchanges a callback code and stores a new application session.
+// DeleteExpired removes expired entries from an in-memory session store.
+func (s *MemorySessionStore) DeleteExpired() (int, error) {
+	if s == nil {
+		return 0, fmt.Errorf("session store is not initialized")
+	}
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	deleted := 0
+	for token, entry := range s.sessions {
+		if !now.Before(entry.expiresAt) {
+			delete(s.sessions, token)
+			deleted++
+		}
+	}
+	return deleted, nil
+}
+
+// Login exchanges a callback code, fetches the Discord profile, and stores a
+// WYRDCOIN application session. Discord OAuth tokens are not retained.
 func (s *OAuthService) Login(ctx context.Context, store SessionStore, code string, ttl time.Duration) (models.DiscordUser, error) {
 	if store == nil {
 		return models.DiscordUser{}, fmt.Errorf("session store is required")

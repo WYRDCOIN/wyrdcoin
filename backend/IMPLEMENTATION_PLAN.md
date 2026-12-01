@@ -241,15 +241,15 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 - [x] Add login/logout session handling
 
 ### Step 3.4: Create Session Token Management
-- [ ] Create `internal/auth/session.go` with:
+- [x] Create `internal/auth/session.go` with:
   - Session token generation (cryptographically secure random)
   - Session storage (in-memory cache + database for persistence)
   - Session validation against stored data
-  - Token expiry handling (with refresh capability)
+  - Application session expiry handling
   - Session cleanup for expired tokens
-  - Secret key management for token signing
-- [ ] Create tests for session token handling
-- [ ] Implement token refresh mechanism (using Discord refresh token)
+  - Store only a hash of the application session token
+- [x] Create tests for session token handling
+- [x] Use Discord OAuth tokens only during login profile lookup; do not persist or refresh them
 
 ### Step 3.5: Implement Auth Middleware
 - [ ] Create `middleware/auth.go` with:
