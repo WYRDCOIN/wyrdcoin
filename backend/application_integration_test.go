@@ -69,7 +69,7 @@ func TestIntegrationAuthenticatedTransferWorkflow(t *testing.T) {
 		if req.Action == "process" {
 			submissions.Add(1)
 			want := unsigned
-			want.Signature, want.Work = signature, work
+			want.Signature, want.Work, want.Link = signature, work, recipient
 			if req.JSON == "true" && req.Block == want {
 				reply = map[string]string{"hash": hash}
 			}

@@ -43,6 +43,11 @@ func (c *Client) SendTransaction(ctx context.Context, block Block) (string, erro
 		return "", errors.New("Nano block work is required")
 	}
 
+	// The node's state-block decoder requires link, even when the public
+	// transfer template supplies the destination as link_as_account.
+	if block.Type == "state" && block.Link == "" {
+		block.Link = block.LinkAsAccount
+	}
 	var response struct {
 		Hash string `json:"hash"`
 	}

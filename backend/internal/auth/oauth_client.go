@@ -11,10 +11,9 @@ import (
 	"github.com/wyrdcoin/backend/internal/config"
 )
 
-const (
-	discordAPIBaseURL = "https://discord.com/api"
-	discordTokenURL   = discordAPIBaseURL + "/oauth2/token"
-)
+// The E2E suite overrides this at link time to use a local OAuth provider.
+// Deployments always use Discord unless the executable itself is rebuilt.
+var discordAPIBaseURL = "https://discord.com/api"
 
 // OAuthConfig builds the OAuth2 configuration used to authorize users with
 // Discord. Client credentials are supplied by application configuration.
@@ -36,7 +35,7 @@ func OAuthConfig(cfg config.Config) (*oauth2.Config, error) {
 		Scopes:       []string{"identify"},
 		Endpoint: oauth2.Endpoint{
 			AuthURL:   discordAPIBaseURL + "/oauth2/authorize",
-			TokenURL:  discordTokenURL,
+			TokenURL:  discordAPIBaseURL + "/oauth2/token",
 			AuthStyle: oauth2.AuthStyleInHeader,
 		},
 	}, nil

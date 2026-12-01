@@ -419,9 +419,10 @@ Both checks run in parallel with a shared two-second timeout. The endpoint was s
 - [x] Verify the workflow from session refresh through transfer preparation, submission, transaction recording, replay rejection, and logout. Discord login is not part of this test; it starts with a seeded session.
 
 ### Step 10.2: Add E2E Tests
-- [ ] Create `tests/e2e/` directory
-- [ ] Add end-to-end test scenarios
-- [ ] Add test for complete user journey
+- [x] Create `tests/e2e/` and an opt-in `make test-e2e-live` target that builds and launches the backend with temporary SQLite and a local OAuth stub.
+- [x] Verify the running backend rejects unauthenticated wallet access and an OAuth callback without a browser-bound state.
+- [x] Test the user journey over HTTP: follow the OAuth redirects, open the wallet, prepare and submit a transfer, verify the new balance and history, and sign out. The wallet address is provisioned as a fixture because the API has no account enrollment endpoint.
+- [x] Use real signing, work, and ledger writes on an isolated dev node (`make test-e2e-live`). Fail closed unless `version` returns both the expected network name and dev genesis hash. Keep Discord stubbed in automation; real sign-in is a manual browser smoke test.
 
 ### Step 10.3: Run Final Validation
 - [ ] Execute `make test` to verify all tests pass

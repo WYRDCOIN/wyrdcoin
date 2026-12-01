@@ -14,8 +14,6 @@ import (
 	"github.com/wyrdcoin/backend/internal/models"
 )
 
-const discordUserEndpoint = discordAPIBaseURL + "/users/@me"
-
 // OAuthService handles Discord authorization, token exchange, and profile lookup.
 // Discord OAuth tokens are used transiently during login and are not persisted.
 type OAuthService struct {
@@ -48,7 +46,7 @@ func NewOAuthServiceWithClient(oauthConfig *oauth2.Config, client *http.Client) 
 	if client == nil {
 		client = NewDiscordHTTPClient()
 	}
-	return &OAuthService{config: oauthConfig, httpClient: client, userURL: discordUserEndpoint}, nil
+	return &OAuthService{config: oauthConfig, httpClient: client, userURL: discordAPIBaseURL + "/users/@me"}, nil
 }
 
 // AuthorizationURL returns the Discord authorization URL containing the state
