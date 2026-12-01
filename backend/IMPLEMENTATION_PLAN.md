@@ -321,13 +321,13 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 ## Phase 6: API Endpoints - Transfers
 
 ### Step 6.1: Implement Transfer Service
-- [ ] Create `internal/services/transfer_service.go` with:
-  - ValidateTransfer
+- [x] Create `internal/services/transfer_service.go` with:
+  - ValidateTransfer (including local Nano recipient format/checksum validation)
   - GenerateWork
-  - SendTransaction
+  - SendTransaction (accepts a caller-signed block; backend does not custody private keys)
   - RecordTransaction
   - VerifyTransaction
-- [ ] Create tests for transfer service
+- [x] Create tests for transfer service
 
 ### Step 6.2: Implement Transfer Handler
 - [ ] Create `handlers/transfer_handler.go` with:
