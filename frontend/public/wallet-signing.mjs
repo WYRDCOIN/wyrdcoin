@@ -5,7 +5,17 @@ const CHALLENGE_BYTES = 32;
 const ACCOUNT_ALPHABET = '13456789abcdefghijkmnopqrstuwxyz';
 const ENROLLMENT_DOMAIN = new TextEncoder().encode('wyrdcoin:wallet-enrollment:v1\0');
 const MAX_BALANCE = (1n << 128n) - 1n;
-const TRANSFER_FIELDS = ['type', 'subtype', 'account', 'previous', 'representative', 'balance', 'link_as_account'];
+const BLOCK_FIELDS = ['type', 'subtype', 'account', 'previous', 'representative', 'balance'];
+const ZERO_PREVIOUS = '0'.repeat(64);
+const isHash = value => typeof value === 'string' && value.length === 64 && /^[\da-f]{64}$/i.test(value);
+const fromHex = value => Uint8Array.from(value.match(/../g), byte => parseInt(byte, 16));
+const toHex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+
+function hasBlockShape(block, subtype, linkField) {
+  return block && Object.keys(block).length === BLOCK_FIELDS.length + 1 &&
+    BLOCK_FIELDS.every(field => Object.hasOwn(block, field)) && Object.hasOwn(block, linkField) &&
+    block.type === 'state' && block.subtype === subtype;
+}
 
 export class TransferSigningError extends Error {
   constructor(code, message) {
@@ -70,9 +80,7 @@ function rawAmount(value) {
 }
 
 function transferHash(block, workRoot, {accountId, recipient, amount, balance}) {
-  if (!block || Object.keys(block).length !== TRANSFER_FIELDS.length ||
-      !TRANSFER_FIELDS.every(field => Object.hasOwn(block, field)) ||
-      block.type !== 'state' || block.subtype !== 'send') {
+  if (!hasBlockShape(block, 'send', 'link_as_account')) {
     throw new TransferSigningError('invalid-template', 'Expected an unsigned transfer template.');
   }
   if (block.account !== accountId) {
@@ -92,15 +100,18 @@ function transferHash(block, workRoot, {accountId, recipient, amount, balance}) 
     throw new TransferSigningError('amount-mismatch', 'Transfer balance does not match the reviewed amount.');
   }
 
-  // State blocks hash a 32-byte type preamble followed by account, previous,
-  // representative, the 128-bit big-endian balance, and the destination key.
+  return stateBlockHash(block, nextBalance, decodeAccount(block.link_as_account));
+}
+
+function stateBlockHash(block, nextBalance, link) {
+  // The last field is a destination public key for sends and a source hash for claims.
   const message = new Uint8Array(176);
   message[31] = 6;
   message.set(decodeAccount(block.account), 32);
-  message.set(Uint8Array.from(block.previous.match(/../g), byte => parseInt(byte, 16)), 64);
+  message.set(fromHex(block.previous), 64);
   message.set(decodeAccount(block.representative), 96);
   message.set(bigEndian(nextBalance, 16), 128);
-  message.set(decodeAccount(block.link_as_account), 144);
+  message.set(link, 144);
   return blake2b(message, {dkLen: 32});
 }
 
@@ -112,8 +123,41 @@ export function signReviewedTransfer(signingKey, block, workRoot, review) {
   if (deriveAccountId(signingKey) !== review.accountId) {
     throw new TransferSigningError('key-mismatch', 'Signing key does not match the sender.');
   }
-  const signature = sign(transferHash(block, workRoot, review), signingKey);
-  return Array.from(signature, byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return toHex(sign(transferHash(block, workRoot, review), signingKey));
+}
+
+function claimHash(block, workRoot, {accountId, reference, amount, balance, previous, representative}) {
+  if (!hasBlockShape(block, 'receive', 'link') || block.account !== accountId ||
+      !isHash(reference) || reference === ZERO_PREVIOUS || !isHash(block.link) ||
+      block.link.toUpperCase() !== reference.toUpperCase() || !isHash(previous) ||
+      !isHash(block.previous) || block.previous.toUpperCase() !== previous.toUpperCase() ||
+      block.representative !== representative || !isHash(workRoot)) {
+    throw new TransferSigningError('invalid-template', 'Claim details do not match the review.');
+  }
+  const publicKey = decodeAccount(accountId);
+  const currentBalance = rawAmount(balance);
+  const incoming = rawAmount(amount);
+  const nextBalance = rawAmount(block.balance);
+  if (incoming === 0n || nextBalance !== currentBalance + incoming) {
+    throw new TransferSigningError('amount-mismatch', 'Claim balance does not match the reviewed amount.');
+  }
+  const opening = previous === ZERO_PREVIOUS;
+  const expectedRoot = opening ? toHex(publicKey) : previous.toUpperCase();
+  if (workRoot.toUpperCase() !== expectedRoot || (opening && (currentBalance !== 0n || representative !== accountId))) {
+    throw new TransferSigningError('invalid-template', 'Invalid claim work root or opening state.');
+  }
+  return stateBlockHash(block, nextBalance, fromHex(block.link));
+}
+
+export function validateClaimTemplate(block, workRoot, review) {
+  claimHash(block, workRoot, review);
+}
+
+export function signReviewedClaim(signingKey, block, workRoot, review) {
+  if (deriveAccountId(signingKey) !== review.accountId) {
+    throw new TransferSigningError('key-mismatch', 'Signing key does not match the claim recipient.');
+  }
+  return toHex(sign(claimHash(block, workRoot, review), signingKey));
 }
 
 // The caller is responsible for releasing the returned key after use.

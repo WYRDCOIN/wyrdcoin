@@ -10,7 +10,7 @@ export function readWalletFunds(account, expectedId) {
   return {balance, incoming, total};
 }
 
-export function createIncomingView({status, list, more}) {
+export function createIncomingView({status, list, more, reviewClaim}) {
   let account, pending, cursor, seen;
 
   function reset() {
@@ -54,6 +54,14 @@ export function createIncomingView({status, list, more}) {
           fields.append(term, detail);
         }
         row.append(fields);
+        if (reviewClaim) {
+          const button = list.ownerDocument.createElement('button');
+          button.type = 'button';
+          button.textContent = 'Review claim';
+          button.setAttribute('aria-label', `Review claim for ${amount}, source ${reference}`);
+          button.addEventListener('click', () => reviewClaim({reference, amount}, button));
+          row.append(button);
+        }
         list.append(row);
         seen.add(reference);
       }

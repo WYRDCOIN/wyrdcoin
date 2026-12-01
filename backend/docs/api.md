@@ -88,6 +88,16 @@ Returns confirmed unclaimed transfers only, separately from transaction history.
 
 `sender` is omitted if unavailable; `amount` is a decimal string in raw units. An empty list is `[]`, not an error. Transfers are ordered by reference. Pass `next` back unchanged for the same account; an empty `next` means there is no further page. Pages reflect the current list, not a snapshot: restart from the first page after confirmations or claims change the list.
 
+### Prepare a claim
+
+`POST /wallet/{accountId}/claim/prepare`
+
+Send only `{"reference":"<source transaction reference>"}`. The caller must own `accountId`. The server checks that the source is confirmed and still claimable by that account, and reads its amount from the ledger. Invalid references return `400 Bad Request`, unowned accounts return `404 Not Found`, and sources that are no longer claimable return `409 Conflict`. The node must be able to report the source destination and amount; preparation fails closed if it cannot.
+
+The response contains an opaque `claim_id`, its `expires_at`, the exact decimal `amount`, the ledger snapshot's `previous` and `representative`, `work_root`, `work_threshold`, and the unsigned `block`. An opened account keeps its representative and uses its current frontier as both predecessor and work root. A first claim uses the recipient as its own default representative, a zero predecessor, and the recipient's public key as the work root. The threshold is the configured node's base difficulty (`network_minimum`), a conservative maximum valid for both earlier and upgraded receive blocks; it is not the advertised receive minimum.
+
+Preparation does not publish anything. The browser reviews one incoming transfer, unlocks the encrypted key and signs locally, and generates work in a worker. The current UI discards both results; there is no claim submission endpoint yet.
+
 ## Transaction history
 
 `GET /wallet/{accountId}/history`

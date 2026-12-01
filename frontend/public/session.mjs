@@ -1,4 +1,5 @@
 import {apiRequest, sessionEvents} from './api.mjs';
+import {createClaimView} from './claim.mjs';
 import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollment-client.mjs';
 import {createHistoryView} from './history.mjs';
 import {createIncomingView, readWalletFunds} from './incoming.mjs';
@@ -19,11 +20,14 @@ const walletAccount = document.querySelector('#wallet-account');
 const walletBalance = document.querySelector('#wallet-balance');
 const walletTotal = document.querySelector('#wallet-total');
 const walletIncoming = document.querySelector('#wallet-incoming');
+const claimSection = document.querySelector('#wallet-claim');
+const claimView = claimSection ? createClaimView(claimSection) : null;
 const incomingMore = document.querySelector('#incoming-more');
 const incomingView = incomingMore ? createIncomingView({
   status: document.querySelector('#incoming-status'),
   list: document.querySelector('#incoming-entries'),
   more: incomingMore,
+  reviewClaim: claimView?.prepare,
 }) : null;
 incomingMore?.addEventListener('click', incomingView.loadMore);
 const sendSection = document.querySelector('#wallet-send');
@@ -45,6 +49,7 @@ function clearWallet() {
   if (overview) overview.hidden = true;
   historyView?.reset();
   incomingView?.reset();
+  claimView?.reset();
   sendView?.reset();
   if (historyLink) {
     historyLink.hidden = true;
@@ -80,6 +85,7 @@ async function refreshBalance(accountId, signal) {
   signal.throwIfAborted();
   const balance = renderFunds(data?.accounts?.[0], accountId);
   incomingView.setAccount(accountId);
+  claimView?.setAccount(accountId, balance);
   return balance;
 }
 
@@ -124,6 +130,7 @@ async function checkSession(setupMessage = '') {
       walletAccount.textContent = account.id;
       sendView.setAccount(account.id, balance);
       incomingView.setAccount(account.id);
+      claimView?.setAccount(account.id, balance);
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
       overview.hidden = false;
@@ -199,6 +206,7 @@ async function logout() {
   enrolling?.abort();
   form?.reset();
   sendView?.reset();
+  claimView?.reset();
   status.textContent = 'Signing out…';
   try {
     await apiRequest('/auth/logout', {method: 'POST'});

@@ -259,6 +259,46 @@ func TestTransferRoutesRequireAuthAndDispatch(t *testing.T) {
 	}
 }
 
+type routeClaimOperations struct{ routeTransferOperations }
+
+func (routeClaimOperations) PrepareClaim(_ context.Context, userID int64, account, reference string) (*services.ClaimTemplate, error) {
+	if userID != 7 || account != "nano_route" || reference != strings.Repeat("A", 64) {
+		return nil, errors.New("unexpected claim parameters")
+	}
+	return &services.ClaimTemplate{ClaimID: "prepared-claim"}, nil
+}
+
+func TestClaimRouteOnlyPreparesAuthenticatedClaims(t *testing.T) {
+	sessions := auth.NewMemorySessionStore()
+	user, err := sessions.Create(models.DiscordUser{DiscordID: "discord-wallet"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := SetupRoutesWithTransfers(nil, nil, handlers.NewTransferHandler(routeClaimOperations{}), sessions, routeWalletUsers{})
+	const path = "/wallet/nano_route/claim"
+	body := `{"reference":"` + strings.Repeat("A", 64) + `"`
+	for _, tc := range []struct {
+		path, body    string
+		authenticated bool
+		status        int
+	}{
+		{path + "/prepare", body + `}`, false, http.StatusUnauthorized},
+		{path + "/prepare", body + `}`, true, http.StatusOK},
+		{path + "/prepare", body + `,"amount":"40"}`, true, http.StatusBadRequest},
+		{path, `{"claim_id":"prepared-claim","signature":"not-submitted","work":"not-submitted"}`, true, http.StatusNotFound},
+	} {
+		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+		if tc.authenticated {
+			req.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: user.SessionToken})
+		}
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, req)
+		if response.Code != tc.status {
+			t.Errorf("%s: got %d, want %d: %s", tc.path, response.Code, tc.status, response.Body.String())
+		}
+	}
+}
+
 func TestWalletRoutesUnavailableWithoutDependencies(t *testing.T) {
 	mux := SetupRoutesWithWallet(nil, nil, nil)
 	for _, path := range []string{"/wallet", "/wallet/nano_route/history"} {

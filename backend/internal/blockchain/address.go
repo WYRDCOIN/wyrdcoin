@@ -57,6 +57,19 @@ func ValidateAccountAddress(account string) error {
 	return nil
 }
 
+// AccountPublicKey validates the account checksum and returns its public key.
+func AccountPublicKey(account string) ([]byte, error) {
+	account = strings.TrimSpace(account)
+	if err := ValidateAccountAddress(account); err != nil {
+		return nil, err
+	}
+	decoded, err := decodeNanoBase32(account[strings.IndexByte(account, '_')+1:])
+	if err != nil {
+		return nil, err
+	}
+	return decoded[:32], nil
+}
+
 func decodeNanoBase32(value string) ([]byte, error) {
 	if len(value) != 60 {
 		return nil, fmt.Errorf("Nano base32 payload must contain 60 characters")

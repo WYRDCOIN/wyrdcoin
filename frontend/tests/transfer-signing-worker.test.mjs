@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {sealWalletKey} from '../public/wallet-key.mjs';
 import {getPublicKey, verify} from '../public/vendor/wallet-curve.mjs';
+import {claimFixtures} from './claim-fixture.mjs';
 import {block, hash, key, review} from './transfer-fixture.mjs';
 
 test('worker unlocks encrypted backups locally and returns only a signature or a safe error code', async t => {
@@ -33,5 +34,15 @@ test('worker unlocks encrypted backups locally and returns only a signature or a
     }
     assert.equal(request.passphrase, '');
   }
-  assert.equal(closed, attempts.length);
+  for (const claim of claimFixtures) {
+    const request = {operation: 'claim', encryptedKey, passphrase, block: claim.block, workRoot: claim.root,
+      review: {accountId: claim.block.account, reference: claim.block.link, previous: claim.block.previous,
+        representative: claim.block.representative, amount: claim.amount, balance: claim.balance}};
+    await self.onmessage({data: request});
+    const reply = replies.shift();
+    assert.match(reply, /^[0-9A-F]{128}$/);
+    assert.equal(verify(Buffer.from(reply, 'hex'), Buffer.from(claim.hash, 'hex'), getPublicKey(key)), true);
+    assert.equal(request.passphrase, '');
+  }
+  assert.equal(closed, attempts.length + claimFixtures.length);
 });

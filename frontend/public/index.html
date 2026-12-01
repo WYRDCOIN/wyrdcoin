@@ -64,6 +64,27 @@
           <p id="incoming-status" role="status"></p>
           <ul id="incoming-entries" class="history-entries" aria-label="Incoming transfers"></ul>
           <button id="incoming-more" type="button" hidden>Show incoming transfers</button>
+          <section id="wallet-claim" aria-label="Claim incoming funds">
+            <p id="claim-status" role="status"></p>
+            <div id="claim-review" hidden>
+              <h3 id="claim-heading" tabindex="-1">Review incoming claim</h3>
+              <dl>
+                <dt>Source reference</dt><dd id="claim-reference"></dd>
+                <dt>Amount</dt><dd id="claim-amount"></dd>
+                <dt>Expires</dt><dd id="claim-expiry"></dd>
+              </dl>
+              <p>This step only signs locally. It does not publish the claim or change your balance.</p>
+              <form id="claim-unlock">
+                <fieldset id="claim-fields">
+                  <legend>Unlock wallet</legend>
+                  <label for="claim-passphrase">Wallet passphrase</label>
+                  <input id="claim-passphrase" type="password" required maxlength="256">
+                  <button type="submit">Sign claim locally</button>
+                </fieldset>
+              </form>
+            </div>
+            <button id="claim-cancel" type="button" hidden>Cancel claim</button>
+          </section>
         </section>
         <section id="wallet-send" aria-labelledby="send-heading">
           <h2 id="send-heading">Send</h2>
