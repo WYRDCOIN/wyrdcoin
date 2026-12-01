@@ -14,10 +14,13 @@ printf 'Dev data directory: %s\n' "$dev_dir"
 node/nano-node/nano_node --daemon --network dev --data_path "$dev_dir/node" \
   --config rpc.enable=true --config node.peering_port=0 \
   --config node.enable_upnp=false --rpcconfig 'address="::1"' --rpcconfig port=45001 \
+  --rpcconfig enable_control=true \
   --disable_reachout --disable_reachout_preconfigured \
   --disable_tcp_realtime --disable_bootstrap_listener >"$dev_dir/node.log" 2>&1 &
 node_pid=$!
 ```
+
+RPC control is enabled for the fixture script below. Keep this RPC listener on loopback and use it only on the isolated dev node.
 
 Wait for the local RPC to report the bundled development network. If this check fails, don't assign or use the fixture account; check the node log and port first.
 
@@ -62,9 +65,19 @@ On the first run, expect `1` followed by the public account ID. If you get `0` w
 
 Open `http://localhost:8000/api/wallet` in the same browser. On fresh dev data, the first entry in `accounts` should have the public ID above and a `balance` of `"340282366920938463463374607431768211455"` (a decimal string in raw units). You do not need a signing key for this read.
 
+## Send test funds from the dev genesis account
+
+With the isolated node running, pass a recipient account ID and an amount in raw units to the fixture script. It uses Python 3's standard library and defaults to the loopback RPC at `[::1]:45001`.
+
+```sh
+python3 backend/scripts/dev-send.py "$target_account" 40
+```
+
+The script verifies the dev network before using the published fixture key. If the dev genesis representative isn't online, it reuses or creates a local voting wallet and imports the fixture key as needed. It caches only the wallet ID under `$XDG_CACHE_HOME/wyrdcoin` (default `~/.cache/wyrdcoin`), not the key. It prints the accepted transaction reference and waits briefly for confirmation. If it warns that the send is still unconfirmed, check that reference instead of sending again. Once confirmed, the send appears under **Incoming** on the recipient's dashboard.
+
 ## Make the matching test key available locally
 
-From the repository root, extract the **published dev fixture only** from the bundled source into your private temporary directory. This doesn't import it into the node or send it to the backend. The frontend does not support signing yet; keep the file locally only if you need it for later signing development.
+From the repository root, extract the **published dev fixture only** from the bundled source into your private temporary directory. Extraction alone doesn't import it into the node or send it to the backend. Keep the file local. The send script does not require this extraction step.
 
 ```sh
 (umask 077
