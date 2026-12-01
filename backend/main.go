@@ -9,11 +9,15 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/wrydcoin/backend/handlers"
 	"github.com/wrydcoin/backend/internal/api"
+	"github.com/wrydcoin/backend/internal/auth"
 	"github.com/wrydcoin/backend/internal/config"
 	"github.com/wrydcoin/backend/internal/db"
+	"github.com/wrydcoin/backend/internal/db/repositories"
 	apperrors "github.com/wrydcoin/backend/internal/errors"
 	"github.com/wrydcoin/backend/internal/logging"
+	"github.com/wrydcoin/backend/internal/services"
 )
 
 // Application struct to hold dependencies
@@ -75,7 +79,31 @@ func NewApplication() (*Application, error) {
 	success = true
 
 	// Initialize API router
-	router := api.SetupRoutes(dbConn, logger)
+	userRepository, err := repositories.NewUserRepository(dbConn.DB())
+	if err != nil {
+		_ = dbConn.Close()
+		return nil, apperrors.Wrap("failed to initialize user repository", http.StatusInternalServerError, err)
+	}
+	userService, err := services.NewUserService(userRepository)
+	if err != nil {
+		_ = dbConn.Close()
+		return nil, apperrors.Wrap("failed to initialize user service", http.StatusInternalServerError, err)
+	}
+	var authHandler *handlers.AuthHandler
+	if cfg.Discord.ClientID != "" {
+		oauthService, err := auth.NewOAuthService(*cfg)
+		if err != nil {
+			_ = dbConn.Close()
+			return nil, apperrors.Wrap("failed to initialize Discord OAuth", http.StatusInternalServerError, err)
+		}
+		sessionStore, err := auth.NewSQLiteSessionStore(dbConn.DB())
+		if err != nil {
+			_ = dbConn.Close()
+			return nil, apperrors.Wrap("failed to initialize auth sessions", http.StatusInternalServerError, err)
+		}
+		authHandler = handlers.NewAuthHandler(oauthService, sessionStore, userService)
+	}
+	router := api.SetupRoutesWithAuth(authHandler)
 
 	return &Application{
 		config: cfg,

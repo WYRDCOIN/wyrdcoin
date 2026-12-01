@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +29,7 @@ func setTestEnv(t *testing.T) {
 	t.Setenv("NANO_RPC_URL", "http://localhost:7076")
 	t.Setenv("DISCORD_CLIENT_ID", "test-id")
 	t.Setenv("DISCORD_CLIENT_SECRET", "test-secret")
-	t.Setenv("DISCORD_REDIRECT_URI", "http://localhost:8080/callback")
+	t.Setenv("DISCORD_REDIRECT_URI", "http://localhost:8080/auth/callback")
 }
 
 // TestNewApplication tests that the application can be created with stub dependencies
@@ -53,6 +55,11 @@ func TestNewApplication(t *testing.T) {
 	}
 	if app.router == nil {
 		t.Fatal("Application router should not be nil")
+	}
+	callback := httptest.NewRecorder()
+	app.router.ServeHTTP(callback, httptest.NewRequest(http.MethodGet, "/auth/callback", nil))
+	if callback.Code != http.StatusBadRequest {
+		t.Errorf("/auth/callback status = %d, want %d for missing OAuth state", callback.Code, http.StatusBadRequest)
 	}
 }
 

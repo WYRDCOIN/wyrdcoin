@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+
 	"testing"
 	"time"
 
@@ -14,17 +15,23 @@ import (
 
 type routeAuthService struct{}
 
+type routeUserResolver struct{}
+
+func (routeUserResolver) CreateUserFromDiscord(_ context.Context, discordUser models.DiscordUser) (models.User, error) {
+	return models.User{ID: 1, DiscordID: discordUser.DiscordID}, nil
+}
+
 func (routeAuthService) AuthorizationURL(state string) (string, error) {
 	return "https://discord.example/authorize?state=" + state, nil
 }
 
-func (routeAuthService) Login(_ context.Context, store auth.SessionStore, _ string, ttl time.Duration) (models.DiscordUser, error) {
+func (routeAuthService) Login(_ context.Context, store auth.SessionStore, _ string, ttl time.Duration, _ ...auth.DiscordUserResolver) (models.DiscordUser, error) {
 	return store.Create(models.DiscordUser{DiscordID: "discord-route-user"}, ttl)
 }
 
 func TestAuthRoutesDispatchToHandlerAndEnforceMethods(t *testing.T) {
 	store := auth.NewMemorySessionStore()
-	authHandler := handlers.NewAuthHandler(routeAuthService{}, store)
+	authHandler := handlers.NewAuthHandler(routeAuthService{}, store, routeUserResolver{})
 	mux := SetupRoutesWithAuth(authHandler)
 
 	for _, tc := range []struct {
@@ -32,8 +39,11 @@ func TestAuthRoutesDispatchToHandlerAndEnforceMethods(t *testing.T) {
 		method     string
 		wantStatus int
 	}{
+
 		{path: "/auth/login", method: http.MethodGet, wantStatus: http.StatusTemporaryRedirect},
 		{path: "/auth/login", method: http.MethodPost, wantStatus: http.StatusMethodNotAllowed},
+		{path: "/auth/callback", method: http.MethodGet, wantStatus: http.StatusBadRequest},
+		{path: "/auth/callback", method: http.MethodPost, wantStatus: http.StatusMethodNotAllowed},
 		{path: "/auth/register", method: http.MethodGet, wantStatus: http.StatusBadRequest},
 		{path: "/auth/register", method: http.MethodPost, wantStatus: http.StatusMethodNotAllowed},
 		{path: "/auth/logout", method: http.MethodPost, wantStatus: http.StatusUnauthorized},
@@ -56,6 +66,7 @@ func TestAuthRoutesUnavailableWithoutHandler(t *testing.T) {
 		method string
 	}{
 		{path: "/auth/login", method: http.MethodGet},
+		{path: "/auth/callback", method: http.MethodGet},
 		{path: "/auth/register", method: http.MethodGet},
 		{path: "/auth/logout", method: http.MethodPost},
 		{path: "/auth/refresh", method: http.MethodPost},

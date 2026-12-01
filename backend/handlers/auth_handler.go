@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
@@ -20,16 +19,12 @@ const (
 	oauthStateCookie  = "wyrdcoin_oauth_state"
 )
 
-type oauthLoginService interface {
-	AuthorizationURL(state string) (string, error)
-	Login(ctx context.Context, store auth.SessionStore, code string, ttl time.Duration) (models.DiscordUser, error)
-}
-
 // AuthHandler handles Discord OAuth login and WYRDCOIN session lifecycle.
 type AuthHandler struct {
 	BaseHandler
-	OAuth             oauthLoginService
+	OAuth             auth.OAuthLoginService
 	Sessions          auth.SessionStore
+	Users             auth.DiscordUserResolver
 	SessionTTL        time.Duration
 	StateTTL          time.Duration
 	SecureCookie      bool
@@ -38,8 +33,12 @@ type AuthHandler struct {
 }
 
 // NewAuthHandler creates an auth handler with the default application session lifetime.
-func NewAuthHandler(oauthService oauthLoginService, sessions auth.SessionStore) *AuthHandler {
-	return &AuthHandler{OAuth: oauthService, Sessions: sessions, SessionTTL: defaultSessionTTL, StateTTL: 10 * time.Minute, StateCookieName: oauthStateCookie, SessionCookieName: "wyrdcoin_session"}
+func NewAuthHandler(oauthService auth.OAuthLoginService, sessions auth.SessionStore, users ...auth.DiscordUserResolver) *AuthHandler {
+	handler := &AuthHandler{OAuth: oauthService, Sessions: sessions, SessionTTL: defaultSessionTTL, StateTTL: 10 * time.Minute, StateCookieName: oauthStateCookie, SessionCookieName: "wyrdcoin_session"}
+	if len(users) == 1 {
+		handler.Users = users[0]
+	}
+	return handler
 }
 
 // Login starts the Discord OAuth flow. The state is random, short-lived, bound
@@ -104,7 +103,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		h.WriteError(w, apperrors.New("OAuth authorization code is required", http.StatusBadRequest))
 		return
 	}
-	user, err := h.OAuth.Login(r.Context(), h.Sessions, code, h.sessionTTL())
+	user, err := h.OAuth.Login(r.Context(), h.Sessions, code, h.sessionTTL(), h.Users)
 	if err != nil {
 		h.WriteError(w, err)
 		return
@@ -166,7 +165,7 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) valid(w http.ResponseWriter) bool {
-	if h == nil || h.OAuth == nil || h.Sessions == nil {
+	if h == nil || h.OAuth == nil || h.Sessions == nil || h.Users == nil {
 		(BaseHandler{}).WriteError(w, fmt.Errorf("auth handler is not initialized"))
 		return false
 	}
@@ -201,6 +200,28 @@ func (h *AuthHandler) setSessionCookie(w http.ResponseWriter, user models.Discor
 type authResponse struct {
 	User      publicDiscordUser `json:"user"`
 	ExpiresAt time.Time         `json:"expires_at"`
+}
+
+// SessionUser returns the currently authenticated Discord profile without
+// exposing session credentials. The endpoint supports local OAuth smoke tests
+// and client-side login checks.
+func (h *AuthHandler) SessionUser(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		h.WriteError(w, apperrors.New("method not allowed", http.StatusMethodNotAllowed))
+		return
+	}
+	if h == nil || h.Sessions == nil {
+		h.WriteError(w, fmt.Errorf("auth session store is not initialized"))
+		return
+	}
+	token := h.requestSessionToken(r)
+	user, ok := h.Sessions.Get(token)
+	if !ok {
+		h.WriteError(w, apperrors.New("authenticated session is required", http.StatusUnauthorized))
+		return
+	}
+	h.WriteJSON(w, http.StatusOK, authResponse{User: publicUser(user), ExpiresAt: user.TokenExpiry})
 }
 
 type publicDiscordUser struct {

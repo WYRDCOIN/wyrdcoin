@@ -24,7 +24,7 @@ func (s fakeAuthService) AuthorizationURL(state string) (string, error) {
 	return "https://discord.example/authorize?state=" + url.QueryEscape(state), nil
 }
 
-func (s fakeAuthService) Login(_ context.Context, store auth.SessionStore, code string, ttl time.Duration) (models.DiscordUser, error) {
+func (s fakeAuthService) Login(_ context.Context, store auth.SessionStore, code string, ttl time.Duration, _ ...auth.DiscordUserResolver) (models.DiscordUser, error) {
 	if s.loginErr != nil {
 		return models.DiscordUser{}, s.loginErr
 	}
@@ -34,9 +34,15 @@ func (s fakeAuthService) Login(_ context.Context, store auth.SessionStore, code 
 	return store.Create(s.loginUser, ttl)
 }
 
+type fakeUserResolver struct{}
+
+func (fakeUserResolver) CreateUserFromDiscord(_ context.Context, discordUser models.DiscordUser) (models.User, error) {
+	return models.User{ID: 1, DiscordID: discordUser.DiscordID}, nil
+}
+
 func newTestAuthHandler(user models.DiscordUser) (*AuthHandler, *auth.MemorySessionStore) {
 	store := auth.NewMemorySessionStore()
-	return NewAuthHandler(fakeAuthService{loginUser: user}, store), store
+	return NewAuthHandler(fakeAuthService{loginUser: user}, store, fakeUserResolver{}), store
 }
 
 func TestAuthHandlerLoginCreatesStateAndRedirects(t *testing.T) {

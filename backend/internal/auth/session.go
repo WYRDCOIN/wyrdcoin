@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
@@ -116,19 +115,6 @@ func (s *MemorySessionStore) DeleteExpired() (int, error) {
 		}
 	}
 	return deleted, nil
-}
-
-// Login exchanges a callback code, fetches the Discord profile, and stores a
-// WYRDCOIN application session. Discord OAuth tokens are not retained.
-func (s *OAuthService) Login(ctx context.Context, store SessionStore, code string, ttl time.Duration) (models.DiscordUser, error) {
-	if store == nil {
-		return models.DiscordUser{}, fmt.Errorf("session store is required")
-	}
-	user, _, err := s.CompleteLogin(ctx, code)
-	if err != nil {
-		return models.DiscordUser{}, err
-	}
-	return store.Create(user, ttl)
 }
 
 // Logout invalidates the session identified by token.

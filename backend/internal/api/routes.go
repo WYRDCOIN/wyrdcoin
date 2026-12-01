@@ -18,6 +18,7 @@ func SetupRoutes(_ *db.Connection, _ *logging.Logger) *http.ServeMux {
 // exposing unconfigured flows.
 func SetupRoutesWithAuth(authHandler *handlers.AuthHandler) *http.ServeMux {
 	mux := http.NewServeMux()
+
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
@@ -43,17 +44,20 @@ func SetupRoutesWithAuth(authHandler *handlers.AuthHandler) *http.ServeMux {
 		})
 	}
 
-	var login, callback, logout, refresh http.HandlerFunc
+	var login, callback, logout, refresh, sessionUser http.HandlerFunc
 	if authHandler != nil {
 		login = authHandler.Login
 		callback = authHandler.Register
 		logout = authHandler.Logout
 		refresh = authHandler.Refresh
+		sessionUser = authHandler.SessionUser
 	}
 	register("/auth/login", login, http.MethodGet)
+	register("/auth/callback", callback, http.MethodGet)
 	register("/auth/register", callback, http.MethodGet)
 	register("/auth/logout", logout, http.MethodPost)
 	register("/auth/refresh", refresh, http.MethodPost)
+	register("/auth/me", sessionUser, http.MethodGet)
 	mux.HandleFunc("/protected/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not configured", http.StatusServiceUnavailable)
 	})
