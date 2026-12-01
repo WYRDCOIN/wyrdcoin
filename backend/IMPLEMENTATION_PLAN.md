@@ -113,11 +113,12 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Run `go mod tidy`
 
 ### Step 1.2: Create Database Models
-- [ ] Create `internal/models/user.go` with User struct:
-  - ID, DiscordID, Email, Balance, CreatedAt, UpdatedAt
-- [ ] Create `internal/models/transaction.go` with Transaction struct:
-  - ID, From, To, Amount, Hash, Status, CreatedAt
-- [ ] Create unit tests for models
+- [x] Create `internal/models/user.go` with User struct:
+  - ID, DiscordID, Email, NanoAccount, CreatedAt, UpdatedAt
+- [x] Create `internal/models/wallet.go` with Wallet struct (multiple wallets per user)
+- [x] Create `internal/models/transaction.go` with Transaction struct:
+  - ID, UserID, Hash (other on-chain details are derived from Nano RPC)
+- [x] Create unit tests for models
 
 ### Step 1.3: Implement Database Connection
 - [ ] Create `internal/db/connection.go` with:
