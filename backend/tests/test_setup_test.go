@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"context"
 	"os"
 	"testing"
 )
@@ -20,8 +21,16 @@ func TestSetupTest(t *testing.T) {
 	if setup.Connection.Database() != setup.DatabasePath {
 		t.Errorf("connection database = %q, want %q", setup.Connection.Database(), setup.DatabasePath)
 	}
-	if _, err := os.Stat(setup.DatabasePath); !os.IsNotExist(err) {
-		t.Errorf("database file should not exist before the database is opened, stat error = %v", err)
+	if _, err := os.Stat(setup.DatabasePath); err != nil {
+		t.Errorf("database file should exist after the database is opened, stat error = %v", err)
+	}
+	if err := setup.Connection.Close(); err != nil {
+		t.Errorf("close test database: %v", err)
+	}
+
+	ctx := context.Background()
+	if err := setup.Connection.Ping(ctx); err == nil {
+		t.Error("Ping() after Close() error = nil, want an error")
 	}
 }
 
