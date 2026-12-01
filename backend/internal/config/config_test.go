@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -13,7 +14,7 @@ var envKeys = []string{
 	"DATABASE_DSN",
 	"NANO_RPC_URL", "NANO_BLOCK_CONFIRMATIONS",
 	"DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_REDIRECT_URI", "DISCORD_SCOPES",
-	"LOG_LEVEL",
+	"LOG_LEVEL", "LOG_FILE", "LOG_CONSOLE",
 }
 
 // clearEnv unsets all config variables for the duration of a test and restores
@@ -37,6 +38,47 @@ func unsetAndRestore(t *testing.T, key string) {
 			os.Setenv(key, original)
 		} else {
 			os.Unsetenv(key)
+		}
+	})
+}
+
+// missingEnvFile returns a path inside a temporary directory that does not
+// exist. Tests use it when they only care about environment variables, so a
+// .env file left in the working directory cannot influence the result.
+func missingEnvFile(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), "absent.env")
+}
+
+// writeEnvFile writes contents to a dotenv fixture in a temporary directory and
+// returns its path. Tests must never create ".env" in the working directory: a
+// developer's real configuration lives there and LoadConfig would read it.
+func writeEnvFile(t *testing.T, contents string) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "test.env")
+	if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+		t.Fatalf("failed to write env fixture: %v", err)
+	}
+
+	return path
+}
+
+// chdir sets the working directory for the duration of a test and restores it
+// afterwards.
+func chdir(t *testing.T, dir string) {
+	t.Helper()
+
+	original, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("failed to read working directory: %v", err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("failed to change directory to %s: %v", dir, err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(original); err != nil {
+			t.Fatalf("failed to restore working directory: %v", err)
 		}
 	})
 }
@@ -81,6 +123,12 @@ func TestDefaultConfig(t *testing.T) {
 	if c.Logging.Level != "info" {
 		t.Errorf("Logging.Level = %q, want %q", c.Logging.Level, "info")
 	}
+	if c.Logging.File != "" {
+		t.Errorf("Logging.File = %q, want empty (no file output by default)", c.Logging.File)
+	}
+	if !c.Logging.Console {
+		t.Error("Logging.Console = false, want true")
+	}
 
 	if err := c.Validate(); err != nil {
 		t.Errorf("DefaultConfig().Validate() = %v, want nil", err)
@@ -89,11 +137,13 @@ func TestDefaultConfig(t *testing.T) {
 
 func TestLoadConfigDefaults(t *testing.T) {
 	clearEnv(t)
-	os.Remove(".env") // don't pick up a stray .env from the working directory
 
-	c, err := LoadConfig()
+	c, err := LoadConfigFrom(missingEnvFile(t))
 	if err != nil {
-		t.Fatalf("LoadConfig() error = %v", err)
+		t.Fatalf("LoadConfigFrom() error = %v", err)
+	}
+	if c == nil {
+		t.Fatal("LoadConfigFrom() = nil, want config")
 	}
 
 	defaults := DefaultConfig()
@@ -110,7 +160,6 @@ func TestLoadConfigDefaults(t *testing.T) {
 
 func TestLoadConfigFromEnvVars(t *testing.T) {
 	clearEnv(t)
-	os.Remove(".env")
 
 	t.Setenv("APP_ENV", "staging")
 	t.Setenv("SERVER_HOST", "0.0.0.0")
@@ -124,9 +173,9 @@ func TestLoadConfigFromEnvVars(t *testing.T) {
 	t.Setenv("DISCORD_SCOPES", "identify, email")
 	t.Setenv("LOG_LEVEL", "debug")
 
-	c, err := LoadConfig()
+	c, err := LoadConfigFrom(missingEnvFile(t))
 	if err != nil {
-		t.Fatalf("LoadConfig() error = %v", err)
+		t.Fatalf("LoadConfigFrom() error = %v", err)
 	}
 
 	checks := []struct {
@@ -156,10 +205,85 @@ func TestLoadConfigFromEnvVars(t *testing.T) {
 	}
 }
 
+func TestLoadConfigLoggingOptions(t *testing.T) {
+	tests := []struct {
+		name        string
+		env         map[string]string
+		wantLevel   string
+		wantFile    string
+		wantConsole bool
+		wantErr     bool
+	}{
+		{
+			name:        "console only (default)",
+			env:         nil,
+			wantLevel:   "info",
+			wantFile:    "",
+			wantConsole: true,
+		},
+		{
+			name:        "console and file",
+			env:         map[string]string{"LOG_LEVEL": "debug", "LOG_FILE": "logs/wyrdcoin.log"},
+			wantLevel:   "debug",
+			wantFile:    "logs/wyrdcoin.log",
+			wantConsole: true,
+		},
+		{
+			name:        "file only",
+			env:         map[string]string{"LOG_FILE": "wyrdcoin.log", "LOG_CONSOLE": "false"},
+			wantLevel:   "info",
+			wantFile:    "wyrdcoin.log",
+			wantConsole: false,
+		},
+		{
+			name:    "console disabled without a file",
+			env:     map[string]string{"LOG_CONSOLE": "false"},
+			wantErr: true,
+		},
+		{
+			name:        "unparsable console value falls back to default",
+			env:         map[string]string{"LOG_CONSOLE": "maybe"},
+			wantLevel:   "info",
+			wantFile:    "",
+			wantConsole: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearEnv(t)
+			for key, value := range tt.env {
+				t.Setenv(key, value)
+			}
+
+			c, err := LoadConfigFrom(missingEnvFile(t))
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("LoadConfigFrom() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr {
+				if c != nil {
+					t.Errorf("LoadConfigFrom() = %+v on error, want nil", c)
+				}
+				return
+			}
+
+			if c.Logging.Level != tt.wantLevel {
+				t.Errorf("Logging.Level = %q, want %q", c.Logging.Level, tt.wantLevel)
+			}
+			if c.Logging.File != tt.wantFile {
+				t.Errorf("Logging.File = %q, want %q", c.Logging.File, tt.wantFile)
+			}
+			if c.Logging.Console != tt.wantConsole {
+				t.Errorf("Logging.Console = %v, want %v", c.Logging.Console, tt.wantConsole)
+			}
+		})
+	}
+}
+
+// TestLoadConfigFromDotEnv loads a dotenv fixture kept in a temporary
+// directory rather than in the working directory.
 func TestLoadConfigFromDotEnv(t *testing.T) {
 	clearEnv(t)
-	os.Remove(".env")
-	defer os.Remove(".env")
 
 	env := `
 APP_NAME=wyrdcoin-test
@@ -171,14 +295,12 @@ DISCORD_CLIENT_ID=dotenv-client-id
 DISCORD_CLIENT_SECRET=dotenv-client-secret
 DISCORD_REDIRECT_URI=http://localhost:7001/auth/callback
 LOG_LEVEL=warn
+LOG_FILE=logs/testing.log
+LOG_CONSOLE=false
 `
-	if err := os.WriteFile(".env", []byte(env), 0o644); err != nil {
-		t.Fatalf("failed to write .env: %v", err)
-	}
-
-	c, err := LoadConfig()
+	c, err := LoadConfigFrom(writeEnvFile(t, env))
 	if err != nil {
-		t.Fatalf("LoadConfig() error = %v", err)
+		t.Fatalf("LoadConfigFrom() error = %v", err)
 	}
 
 	if c.App.Name != "wyrdcoin-test" {
@@ -196,16 +318,80 @@ LOG_LEVEL=warn
 	if c.Logging.Level != "warn" {
 		t.Errorf("Logging.Level = %q, want %q", c.Logging.Level, "warn")
 	}
+	if c.Logging.File != "logs/testing.log" {
+		t.Errorf("Logging.File = %q, want %q", c.Logging.File, "logs/testing.log")
+	}
+	if c.Logging.Console {
+		t.Error("Logging.Console = true, want false")
+	}
+}
+
+// TestLoadConfigUsesDefaultEnvFile loads a dotenv file named ".env" from the
+// working directory, which is what LoadConfig does in production. The file is
+// created in a temporary directory so a checkout, or a developer's real
+// configuration, is never touched.
+func TestLoadConfigUsesDefaultEnvFile(t *testing.T) {
+	clearEnv(t)
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, DefaultEnvFile), []byte("APP_NAME=from-workdir\n"), 0o644); err != nil {
+		t.Fatalf("failed to write %s: %v", DefaultEnvFile, err)
+	}
+	chdir(t, dir)
+
+	c, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig() error = %v", err)
+	}
+	if c.App.Name != "from-workdir" {
+		t.Errorf("App.Name = %q, want %q", c.App.Name, "from-workdir")
+	}
+}
+
+// TestLoadConfigFromIgnoresWorkingDirectoryDotEnv verifies that only the
+// requested dotenv path is consulted: an explicit path elsewhere, and an empty
+// path, both skip a ".env" sitting in the working directory.
+func TestLoadConfigFromIgnoresWorkingDirectoryDotEnv(t *testing.T) {
+	clearEnv(t)
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, DefaultEnvFile), []byte("APP_NAME=should-not-load\n"), 0o644); err != nil {
+		t.Fatalf("failed to write %s: %v", DefaultEnvFile, err)
+	}
+	chdir(t, dir)
+
+	for _, envFile := range []string{"", missingEnvFile(t)} {
+		c, err := LoadConfigFrom(envFile)
+		if err != nil {
+			t.Fatalf("LoadConfigFrom(%q) error = %v", envFile, err)
+		}
+		if c.App.Name != DefaultConfig().App.Name {
+			t.Errorf("LoadConfigFrom(%q) App.Name = %q, want default %q", envFile, c.App.Name, DefaultConfig().App.Name)
+		}
+	}
+}
+
+// TestLoadConfigFromMissingFileIsNotAnError documents that a configured dotenv
+// path that does not exist is tolerated.
+func TestLoadConfigFromMissingFileIsNotAnError(t *testing.T) {
+	clearEnv(t)
+
+	c, err := LoadConfigFrom(filepath.Join(t.TempDir(), "nested", "absent.env"))
+	if err != nil {
+		t.Fatalf("LoadConfigFrom() error = %v, want nil for a missing file", err)
+	}
+	if c == nil {
+		t.Fatal("LoadConfigFrom() = nil, want config")
+	}
 }
 
 func TestLoadConfigInvalidValueFallsBackToDefault(t *testing.T) {
 	clearEnv(t)
-	os.Remove(".env")
 
 	// A non-numeric port should not be fatal; the default is used instead.
 	t.Setenv("SERVER_PORT", "not-a-number")
 
-	c, err := LoadConfig()
+	c, err := LoadConfigFrom(missingEnvFile(t))
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -216,19 +402,13 @@ func TestLoadConfigInvalidValueFallsBackToDefault(t *testing.T) {
 
 func TestLoadConfigInvalidLogLevel(t *testing.T) {
 	clearEnv(t)
-	os.Remove(".env")
-	defer os.Remove(".env")
 
-	if err := os.WriteFile(".env", []byte("LOG_LEVEL=verbose\n"), 0o644); err != nil {
-		t.Fatalf("failed to write .env: %v", err)
-	}
-
-	c, err := LoadConfig()
+	c, err := LoadConfigFrom(writeEnvFile(t, "LOG_LEVEL=verbose\n"))
 	if err == nil {
-		t.Fatalf("LoadConfig() expected error for invalid log level, got config: %+v", c)
+		t.Fatalf("LoadConfigFrom() expected error for invalid log level, got config: %+v", c)
 	}
 	if c != nil {
-		t.Errorf("LoadConfig() config = %+v on error, want nil", c)
+		t.Errorf("LoadConfigFrom() config = %+v on error, want nil", c)
 	}
 }
 
@@ -295,6 +475,22 @@ func TestValidate(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "console output disabled without a log file",
+			mutate: func(c *Config) {
+				c.Logging.Console = false
+				c.Logging.File = ""
+			},
+			wantErr: true,
+		},
+		{
+			name: "console output disabled with a log file",
+			mutate: func(c *Config) {
+				c.Logging.Console = false
+				c.Logging.File = "wyrdcoin.log"
+			},
+			wantErr: false,
+		},
+		{
 			name:    "uppercase log level is accepted",
 			mutate:  func(c *Config) { c.Logging.Level = "ERROR" },
 			wantErr: false,
@@ -354,6 +550,40 @@ func TestGetEnvInt(t *testing.T) {
 	t.Run("missing key", func(t *testing.T) {
 		if got := getEnvInt("CONFIG_TEST_INT_MISSING", 8080); got != 8080 {
 			t.Errorf("getEnvInt() = %d, want %d", got, 8080)
+		}
+	})
+}
+
+func TestGetEnvBool(t *testing.T) {
+	tests := []struct {
+		name string
+		set  string
+		def  bool
+		want bool
+	}{
+		{name: "true", set: "true", def: false, want: true},
+		{name: "false", set: "false", def: true, want: false},
+		{name: "numeric one", set: "1", def: false, want: true},
+		{name: "numeric zero", set: "0", def: true, want: false},
+		{name: "uppercase TRUE", set: "TRUE", def: false, want: true},
+		{name: "invalid falls back to true", set: "maybe", def: true, want: true},
+		{name: "invalid falls back to false", set: "yes", def: false, want: false},
+		{name: "empty falls back to true", set: "", def: true, want: true},
+		{name: "empty falls back to false", set: "", def: false, want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("CONFIG_TEST_BOOL", tt.set)
+			if got := getEnvBool("CONFIG_TEST_BOOL", tt.def); got != tt.want {
+				t.Errorf("getEnvBool(%q=%q, default %v) = %v, want %v", "CONFIG_TEST_BOOL", tt.set, tt.def, got, tt.want)
+			}
+		})
+	}
+
+	t.Run("missing key", func(t *testing.T) {
+		if got := getEnvBool("CONFIG_TEST_BOOL_MISSING", true); !got {
+			t.Error("getEnvBool() = false, want default true")
 		}
 	})
 }

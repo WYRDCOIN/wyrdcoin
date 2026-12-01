@@ -65,12 +65,12 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Add test for config loading
 
 ### Step 0.6: Set Up Logging
-- [ ] Create `internal/logging/logger.go` with:
-  - Logger initialization function
-  - File and console output options
+- [x] Create `internal/logging/logger.go` with:
+  - Logger initialization function (`New`, `NewLogger`)
+  - File and console output options (`LOG_FILE`, `LOG_CONSOLE`)
   - Log levels (debug, info, warn, error)
-- [ ] Update main.go to use logger
-- [ ] Create test for logger initialization
+- [x] Update main.go to use logger
+- [x] Create test for logger initialization
 
 ### Step 0.7: Create Error Handling Package
 - [ ] Create `internal/errors/errors.go` with:

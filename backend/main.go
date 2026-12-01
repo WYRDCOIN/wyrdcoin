@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -22,6 +23,21 @@ type Application struct {
 	router *http.ServeMux
 }
 
+// newLogger builds the application logger from configuration, honouring the
+// configured level plus the console and file output options.
+func newLogger(cfg *config.Config) (*logging.Logger, error) {
+	level, err := logging.ParseLevel(cfg.Logging.Level)
+	if err != nil {
+		return nil, fmt.Errorf("invalid log level: %w", err)
+	}
+
+	return logging.New(logging.Config{
+		Level:   level,
+		Console: cfg.Logging.Console,
+		File:    cfg.Logging.File,
+	})
+}
+
 // NewApplication initializes the application with dependencies
 func NewApplication() (*Application, error) {
 	// Load configuration
@@ -31,16 +47,31 @@ func NewApplication() (*Application, error) {
 	}
 
 	// Initialize logger
-	logger, err := logging.NewLogger(cfg.Logging.Level)
+	logger, err := newLogger(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize logger: %w", err)
 	}
+
+	// Any failure after this point must still release the log file.
+	success := false
+	defer func() {
+		if !success {
+			if closeErr := logger.Close(); closeErr != nil {
+				logger.Warn("failed to close logger: %v", closeErr)
+			}
+		}
+	}()
+
+	logger.Debug("configuration loaded: env=%s server=%s:%d log_level=%s",
+		cfg.App.Environment, cfg.Server.Host, cfg.Server.Port, cfg.Logging.Level)
 
 	// Initialize database connection
 	dbConn, err := db.Connect(db.DatabaseConfig{DSN: cfg.Database.DSN})
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
+
+	success = true
 
 	// Initialize API router
 	router := api.SetupRoutes(dbConn, logger)
@@ -53,6 +84,15 @@ func NewApplication() (*Application, error) {
 	}, nil
 }
 
+// Close releases the resources held by the application.
+func (app *Application) Close() error {
+	if app == nil {
+		return nil
+	}
+
+	return app.logger.Close()
+}
+
 // Run starts the HTTP server
 func (app *Application) Run() error {
 	app.logger.Info("Starting WYRDCOIN server...")
@@ -61,7 +101,7 @@ func (app *Application) Run() error {
 	// Combine address and port
 	addr := fmt.Sprintf("%s:%d", app.config.Server.Host, app.config.Server.Port)
 
-	app.logger.Info("Server listening on " + addr)
+	app.logger.Infof("Server listening on %s", addr)
 
 	// Create HTTP server
 	server := &http.Server{
@@ -74,17 +114,29 @@ func (app *Application) Run() error {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
 	// Start server in goroutine
+	serveErr := make(chan error, 1)
 	go func() {
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Failed to start server: %v", err)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serveErr <- err
+			return
 		}
+		serveErr <- nil
 	}()
 
-	// Wait for interrupt signal
-	<-quit
+	// Wait for an interrupt signal or a server failure
+	select {
+	case err := <-serveErr:
+		if err != nil {
+			app.logger.Error("Server stopped: %v", err)
+			return fmt.Errorf("server error: %w", err)
+		}
+	case sig := <-quit:
+		app.logger.Info("Received signal %s, shutting down server...", sig)
+	}
+
 	app.logger.Info("Shutting down server...")
 
-	// Server shutdown logic could be added here
+	// Server shutdown logic could be added here (see step 8.1)
 	return nil
 }
 
@@ -94,9 +146,20 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to initialize application: %v", err)
 	}
+	defer closeApplication(app)
 
 	// Run application
 	if err := app.Run(); err != nil {
-		log.Fatalf("Application failed: %v", err)
+		app.logger.Error("Application failed: %v", err)
+		os.Exit(1)
+	}
+}
+
+// closeApplication releases resources and reports any failure it could not
+// swallow. It runs before os.Exit paths are taken, so log files are flushed
+// and closed.
+func closeApplication(app *Application) {
+	if err := app.Close(); err != nil {
+		log.Printf("Failed to release application resources: %v", err)
 	}
 }

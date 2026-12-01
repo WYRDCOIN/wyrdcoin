@@ -39,7 +39,9 @@ type Config struct {
 
 	// Logging configuration
 	Logging struct {
-		Level string // debug, info, warn, error
+		Level   string // debug, info, warn, error
+		File    string // optional log file path; empty means no file output
+		Console bool   // write log records to stdout
 	}
 
 	// Application settings
@@ -80,8 +82,14 @@ func DefaultConfig() *Config {
 			RedirectURI:  "http://localhost:8080/auth/callback",
 			Scopes:       []string{"identify", "email"},
 		},
-		Logging: struct{ Level string }{
-			Level: "info",
+		Logging: struct {
+			Level   string
+			File    string
+			Console bool
+		}{
+			Level:   "info",
+			File:    "",
+			Console: true,
 		},
 		App: struct {
 			Name        string
@@ -93,11 +101,28 @@ func DefaultConfig() *Config {
 	}
 }
 
-// LoadConfig loads configuration from environment variables and a .env file.
+// DefaultEnvFile is the dotenv file LoadConfig reads from the working
+// directory.
+const DefaultEnvFile = ".env"
+
+// LoadConfig loads configuration from environment variables, seeding them
+// from DefaultEnvFile when it exists.
 func LoadConfig() (*Config, error) {
-	// Load .env file if it exists
-	if err := godotenv.Load(); err != nil && !os.IsNotExist(err) {
-		return nil, fmt.Errorf("failed to load .env file: %w", err)
+	return LoadConfigFrom(DefaultEnvFile)
+}
+
+// LoadConfigFrom loads configuration from environment variables, seeding them
+// from the dotenv file at envFile when that file exists. A missing file is not
+// an error, and an empty envFile skips dotenv loading entirely.
+//
+// Values already present in the environment win over the file, so tests stay
+// deterministic by clearing only the variables they assert on and pointing this
+// at a fixture, rather than writing ".env" into the working directory.
+func LoadConfigFrom(envFile string) (*Config, error) {
+	if envFile != "" {
+		if err := godotenv.Load(envFile); err != nil && !os.IsNotExist(err) {
+			return nil, fmt.Errorf("failed to load .env file %q: %w", envFile, err)
+		}
 	}
 
 	config := DefaultConfig()
@@ -120,6 +145,8 @@ func LoadConfig() (*Config, error) {
 	config.Discord.Scopes = parseEnvStringArray("DISCORD_SCOPES", config.Discord.Scopes)
 
 	config.Logging.Level = getEnv("LOG_LEVEL", config.Logging.Level)
+	config.Logging.File = getEnv("LOG_FILE", config.Logging.File)
+	config.Logging.Console = getEnvBool("LOG_CONSOLE", config.Logging.Console)
 
 	if err := config.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid configuration: %w", err)
@@ -156,6 +183,10 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("invalid log level: %s (must be one of: debug, info, warn, error)", c.Logging.Level)
 	}
 
+	if !c.Logging.Console && c.Logging.File == "" {
+		return fmt.Errorf("logging output is disabled: set LOG_FILE or keep LOG_CONSOLE enabled")
+	}
+
 	return nil
 }
 
@@ -172,6 +203,17 @@ func getEnvInt(key string, defaultValue int) int {
 	if value := os.Getenv(key); value != "" {
 		if num, err := strconv.ParseInt(value, 10, 32); err == nil {
 			return int(num)
+		}
+	}
+	return defaultValue
+}
+
+// getEnvBool retrieves an environment variable as a boolean or returns the
+// default value when it is unset or unparsable.
+func getEnvBool(key string, defaultValue bool) bool {
+	if value := os.Getenv(key); value != "" {
+		if parsed, err := strconv.ParseBool(value); err == nil {
+			return parsed
 		}
 	}
 	return defaultValue
