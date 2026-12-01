@@ -180,6 +180,52 @@ func TestAuthHandlerLogoutAndRefresh(t *testing.T) {
 	}
 }
 
+func TestAuthHandlerSessionUser(t *testing.T) {
+	profile := models.DiscordUser{DiscordID: "discord-42", Username: "tester", Verified: true}
+	handler, store := newTestAuthHandler(profile)
+	session, err := store.Create(profile, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, method, token string
+		status              int
+	}{
+		{name: "valid cookie", method: http.MethodGet, token: session.SessionToken, status: http.StatusOK},
+		{name: "missing cookie", method: http.MethodGet, status: http.StatusUnauthorized},
+		{name: "unknown token", method: http.MethodGet, token: "unknown", status: http.StatusUnauthorized},
+		{name: "wrong method", method: http.MethodPost, token: session.SessionToken, status: http.StatusMethodNotAllowed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(tc.method, "/auth/me", nil)
+			if tc.token != "" {
+				request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: tc.token})
+			}
+			recorder := httptest.NewRecorder()
+			handler.SessionUser(recorder, request)
+			if recorder.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", recorder.Code, tc.status, recorder.Body.String())
+			}
+			if tc.status == http.StatusMethodNotAllowed && recorder.Header().Get("Allow") != http.MethodGet {
+				t.Errorf("Allow = %q, want GET", recorder.Header().Get("Allow"))
+			}
+			if recorder.Header().Get("Set-Cookie") != "" || strings.Contains(recorder.Body.String(), session.SessionToken) {
+				t.Fatal("session lookup unexpectedly returned a session cookie or token")
+			}
+			if tc.status == http.StatusOK {
+				var got authResponse
+				if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+					t.Fatal(err)
+				}
+				want := publicDiscordUser{DiscordID: profile.DiscordID, Username: profile.Username, Verified: profile.Verified}
+				if got.User != want || !got.ExpiresAt.Equal(session.TokenExpiry) {
+					t.Errorf("session response = %+v, want profile %+v and expiry %v", got, want, session.TokenExpiry)
+				}
+			}
+		})
+	}
+}
+
 func TestAuthHandlerSessionEndpointsRequireValidSessionAndPOST(t *testing.T) {
 	handler, _ := newTestAuthHandler(models.DiscordUser{DiscordID: "discord-42"})
 	for _, endpoint := range []struct {

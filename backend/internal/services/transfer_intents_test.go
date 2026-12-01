@@ -62,6 +62,85 @@ func TestTransferIntentRejectsWrongUserAccountAndStaleFrontier(t *testing.T) {
 	}
 }
 
+func TestSubmitPreparedTransferRejectsAndDeletesExpiredIntent(t *testing.T) {
+	service, user, nano, store := newTransferServiceFixture(t)
+	ctx := t.Context()
+	const account = "nano_sender"
+	template, err := service.PrepareTransfer(ctx, user.ID, account, TransferRequest{Recipient: validTransferRecipient, Amount: "40"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := hashTransferID(template.TransferID)
+	database := service.usersDatabase()
+	// Backdate the real SQLite record so this test never waits for expiry.
+	result, err := database.ExecContext(ctx, `UPDATE transfer_intents SET expires_at = ? WHERE token_hash = ?`, "2000-01-01T00:00:00Z", hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := result.RowsAffected(); err != nil || rows != 1 {
+		t.Fatalf("backdated %d intents (%v), want 1", rows, err)
+	}
+	nano.infoErr = errors.New("expired intents should not need an account lookup")
+	if got, err := service.SubmitPreparedTransfer(ctx, user.ID, account, template.TransferID, "signature", "work"); got != "" || !errors.Is(err, ErrTransferIntentUnavailable) {
+		t.Fatalf("expired submission = (%q, %v), want ErrTransferIntentUnavailable", got, err)
+	}
+	if nano.gotBlock.Account != "" || len(store.transactions) != 0 {
+		t.Fatal("expired intent was submitted or recorded")
+	}
+	var remaining int
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM transfer_intents WHERE token_hash = ?`, hash).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("expired intent rows = %d (%v), want 0", remaining, err)
+	}
+}
+
+func TestSubmitPreparedTransferRejectsChangedBalanceWithSameFrontier(t *testing.T) {
+	service, user, nano, store := newTransferServiceFixture(t)
+	ctx := t.Context()
+	const account = "nano_sender"
+	template, err := service.PrepareTransfer(ctx, user.ID, account, TransferRequest{Recipient: validTransferRecipient, Amount: "40"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nano.info.Balance = "99"
+	if _, err := service.SubmitPreparedTransfer(ctx, user.ID, account, template.TransferID, "signature", "work"); err == nil || !strings.Contains(err.Error(), "account balance changed") {
+		t.Fatalf("submission with changed balance error = %v", err)
+	}
+	if nano.gotBlock.Account != "" || len(store.transactions) != 0 {
+		t.Fatal("stale intent was submitted or recorded")
+	}
+	// Rejection happened before the intent was consumed.
+	nano.info.Balance = "100"
+	if got, err := service.SubmitPreparedTransfer(ctx, user.ID, account, template.TransferID, "signature", "work"); err != nil || got != nano.hash {
+		t.Fatalf("submission after restoring balance = (%q, %v), want %q", got, err, nano.hash)
+	}
+}
+
+func TestSubmitPreparedTransferCannotReplayAfterRecordingFailure(t *testing.T) {
+	service, user, nano, store := newTransferServiceFixture(t)
+	ctx := t.Context()
+	const account = "nano_sender"
+	template, err := service.PrepareTransfer(ctx, user.ID, account, TransferRequest{Recipient: validTransferRecipient, Amount: "40"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordErr := errors.New("transaction store unavailable")
+	store.err = recordErr
+	if got, err := service.SubmitPreparedTransfer(ctx, user.ID, account, template.TransferID, "signature", "work"); got != nano.hash || !errors.Is(err, recordErr) {
+		t.Fatalf("submission with recording failure = (%q, %v), want %q and recording error", got, err, nano.hash)
+	}
+	if nano.gotBlock.Signature != "signature" {
+		t.Fatal("block was never sent to the node")
+	}
+	nano.gotBlock.Account = ""
+	store.err = nil
+	if _, err := service.SubmitPreparedTransfer(ctx, user.ID, account, template.TransferID, "signature", "work"); !errors.Is(err, ErrTransferIntentUnavailable) {
+		t.Fatalf("replay error = %v, want ErrTransferIntentUnavailable", err)
+	}
+	if nano.gotBlock.Account != "" || len(store.transactions) != 0 {
+		t.Fatal("replay sent or recorded the block again")
+	}
+}
+
 func TestPrepareTransferValidatesOwnershipAndBalance(t *testing.T) {
 	service, user, nano, _ := newTransferServiceFixture(t)
 	nano.info.RepresentativeBlock = validTransferRecipient
