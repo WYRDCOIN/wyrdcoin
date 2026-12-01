@@ -53,7 +53,7 @@ Responses are not cached and do not expose internal error details. Other methods
 
 `GET /wallet`
 
-Returns the signed-in user's Nano accounts and current raw balances. The current backend returns one account per user; the array shape intentionally supports multiple accounts in the future.
+Returns the signed-in user's accounts and current raw balances. The current backend returns one account per user; the array shape intentionally supports multiple accounts in the future.
 
 ### Success — `200 OK`
 

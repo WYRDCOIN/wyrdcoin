@@ -1,6 +1,6 @@
 # Set up a development wallet
 
-This is a local test fixture, not a production onboarding or recovery procedure. Use a test Discord identity and a fresh database. Discord sign-in creates a user and a session, but **does not provision an account or signing key**. Until an account is assigned, `GET /api/wallet` returns a server error even though `GET /api/auth/me` succeeds.
+This is a local test fixture, not a production onboarding or recovery procedure. Use a test Discord identity and a fresh database. Discord sign-in creates a user and a session. The browser normally prompts the user to create a new, unfunded account afterward. Skip that prompt if you want to attach the funded fixture below. Until an account is assigned, `GET /api/wallet` returns an error even though `GET /api/auth/me` succeeds.
 
 ## Start an isolated dev instance
 
@@ -33,7 +33,7 @@ In the same shell, start the backend with overrides for this run only:
 (cd backend && DATABASE_DSN="$dev_dir/wallet.db" NANO_RPC_URL='http://[::1]:45001' make run)
 ```
 
-With [NGINX running](../frontend/README.md#local-preview), open `http://localhost:8000/` and sign in with Discord. Visit `http://localhost:8000/api/auth/me` in the same browser and copy `user.discord_id` (the numeric ID, not the username). Keep the browser session open.
+With [NGINX running](../frontend/README.md#local-preview), open `http://localhost:8000/` and sign in with Discord. **Do not click Create wallet.** Visit `http://localhost:8000/api/auth/me` in the same browser and copy `user.discord_id` (the numeric ID, not the username). Keep the browser session open.
 
 ## Associate the test user with the funded account
 

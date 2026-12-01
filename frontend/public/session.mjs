@@ -1,16 +1,39 @@
 import {apiRequest, sessionEvents} from './api.mjs';
+import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollment-client.mjs';
+import {setupPassphraseValidation} from './passphrase-validation.mjs';
+import {setupPassphraseVisibility} from './passphrase-visibility.mjs';
 
 const status = document.querySelector('#session-status');
 const signIn = document.querySelector('#sign-in');
 const retry = document.querySelector('#retry-session');
 const wallet = document.querySelector('#wallet-content');
 const signOut = document.querySelector('#sign-out');
+const setup = document.querySelector('#wallet-setup');
+const form = document.querySelector('#enroll-wallet');
+const validatePassphrases = form ? setupPassphraseValidation(form) : null;
+const overview = document.querySelector('#wallet-overview');
+const historyLink = document.querySelector('#history-link');
+const historyStatus = document.querySelector('#history-status');
+let sessionCheck, enrolling;
 
-function showSignedOut() {
+function clearWallet() {
   wallet.hidden = true;
+  if (setup) setup.hidden = true;
+  if (overview) overview.hidden = true;
+  if (historyLink) {
+    historyLink.hidden = true;
+    historyLink.href = '/history.html';
+  }
+  form?.reset();
   for (const field of wallet.querySelectorAll('[data-wallet-data]')) {
     field.replaceChildren();
   }
+}
+
+function showSignedOut() {
+  sessionCheck?.abort();
+  enrolling?.abort();
+  clearWallet();
   retry.hidden = true;
   signIn.hidden = false;
   status.textContent = 'You are signed out.';
@@ -18,27 +41,119 @@ function showSignedOut() {
 
 sessionEvents.addEventListener('signed-out', showSignedOut);
 
-async function checkSession() {
+async function checkSession(setupMessage = '') {
+  sessionCheck?.abort();
+  const check = new AbortController();
+  sessionCheck = check;
+  const {signal} = check;
   signIn.hidden = true;
   retry.hidden = true;
-  wallet.hidden = true;
+  clearWallet();
   status.textContent = 'Checking your session…';
+  let signedIn = false;
   try {
-    await apiRequest('/auth/me');
+    await apiRequest('/auth/me', {signal});
+    signal.throwIfAborted();
+    signedIn = true;
     wallet.hidden = false;
+    status.textContent = 'Loading your wallet…';
+    const enrollment = await apiRequest(enrollmentPath, {signal});
+    signal.throwIfAborted();
+    if (typeof enrollment?.account_id !== 'string') throw new Error('Invalid enrollment response.');
+    if (!enrollment.account_id) {
+      if (setup) setup.hidden = false;
+      if (historyStatus) historyStatus.textContent = 'Set up your wallet on the dashboard first.';
+      status.textContent = setupMessage;
+      return;
+    }
+    if (historyStatus) {
+      historyStatus.textContent = 'Transaction history is not available yet.';
+    } else {
+      const data = await apiRequest('/wallet', {signal});
+      signal.throwIfAborted();
+      const account = data?.accounts?.[0];
+      if (!account) {
+        status.textContent = 'No wallet account was returned.';
+        retry.hidden = false;
+        return;
+      }
+      if (account.id !== enrollment.account_id || typeof account.balance !== 'string' || !/^\d+$/.test(account.balance)) {
+        throw new Error('Invalid wallet response.');
+      }
+      document.querySelector('#wallet-account').textContent = account.id;
+      document.querySelector('#wallet-balance').textContent = account.balance;
+      historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
+      historyLink.hidden = false;
+      overview.hidden = false;
+    }
     status.textContent = '';
   } catch (error) {
-    if (error.status === 401) return; // The API client already emitted signed-out.
-    status.textContent = error.status == null || [502, 503, 504].includes(error.status)
-      ? 'The wallet service is unavailable. Try again.'
-      : 'Could not check your session. Try again.';
+    if (signal.aborted || error.status === 401) return;
+    const unavailable = error.name === 'APIError' && (error.status == null || [502, 503, 504].includes(error.status));
+    status.textContent = unavailable ? 'The wallet service is unavailable. Try again.'
+      : signedIn ? 'Could not load your wallet. Try again.' : 'Could not check your session. Try again.';
     retry.hidden = false;
+  } finally {
+    if (sessionCheck === check) sessionCheck = undefined;
+  }
+}
+
+async function enroll(event) {
+  event.preventDefault();
+  if (enrolling) return;
+  if (!globalThis.isSecureContext || typeof Worker !== 'function') {
+    status.textContent = 'Wallet setup requires HTTPS or localhost and a current browser.';
+    form.reset();
+    return;
+  }
+  if (!validatePassphrases()) {
+    form.reportValidity();
+    return;
+  }
+  let passphrase = document.querySelector('#new-passphrase').value;
+  const operation = new AbortController();
+  enrolling = operation;
+  const {signal} = operation;
+  const fields = form.querySelector('fieldset');
+  fields.disabled = true;
+  form.reset();
+  let submitting = false;
+  status.textContent = 'Preparing your wallet…';
+  try {
+    const {challenge} = await apiRequest(`${enrollmentPath}/challenge`, {method: 'POST', signal});
+    const pending = createEnrollmentPayload(passphrase, challenge, signal);
+    passphrase = '';
+    const payload = await pending;
+    signal.throwIfAborted();
+    submitting = true;
+    status.textContent = 'Saving your encrypted wallet backup…';
+    await saveEnrollment(payload, signal);
+    signal.throwIfAborted();
+    await checkSession();
+  } catch (error) {
+    if (signal.aborted || error.status === 401) return;
+    if (submitting || error.status === 409) {
+      // A lost response does not mean enrollment failed. Read status before
+      // allowing another attempt, and never retry a write automatically.
+      await checkSession('No wallet was saved. Enter your passphrase to try again.');
+    } else {
+      status.textContent = 'Could not prepare your wallet. Enter your passphrase to try again.';
+    }
+  } finally {
+    passphrase = '';
+    if (enrolling === operation) {
+      enrolling = undefined;
+      fields.disabled = false;
+    }
   }
 }
 
 async function logout() {
   if (signOut.disabled) return;
   signOut.disabled = true;
+  sessionCheck?.abort();
+  enrolling?.abort();
+  form?.reset();
   status.textContent = 'Signing out…';
   try {
     await apiRequest('/auth/logout', {method: 'POST'});
@@ -52,8 +167,17 @@ async function logout() {
   }
 }
 
-retry.addEventListener('click', checkSession);
+retry.addEventListener('click', () => checkSession());
 signOut.addEventListener('click', logout);
+if (form) {
+  setupPassphraseVisibility(form);
+  form.addEventListener('submit', enroll);
+}
+window.addEventListener('pagehide', () => {
+  sessionCheck?.abort();
+  enrolling?.abort();
+  clearWallet();
+});
 window.addEventListener('pageshow', event => {
   if (event.persisted) checkSession();
 });

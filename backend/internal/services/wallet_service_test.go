@@ -145,6 +145,24 @@ func TestWalletServiceGetWalletInfo(t *testing.T) {
 	}
 }
 
+func TestWalletServiceUnopenedAccount(t *testing.T) {
+	service, user, nano, _ := newWalletServiceTestFixture(t)
+	nano.infoErr = &blockchain.RPCError{Message: "Account not found"}
+	nano.historyErr = nano.infoErr
+	info, err := service.GetWalletInfo(t.Context(), user.ID)
+	if err != nil || info.Account != user.NanoAccount || info.Balance != "0" {
+		t.Fatalf("unopened account info = %+v, %v", info, err)
+	}
+	history, err := service.GetTransactionHistory(t.Context(), user.ID, 1, "")
+	if err != nil || history.Entries == nil || len(history.Entries) != 0 || history.Offset != "" {
+		t.Fatalf("unopened account history = %+v, %v", history, err)
+	}
+	nano.infoErr = &blockchain.RPCError{Message: "Account not found in corrupt index"}
+	if _, err := service.GetWalletInfo(t.Context(), user.ID); err == nil {
+		t.Fatal("an unexpected RPC message was treated as a zero balance")
+	}
+}
+
 func TestWalletServiceGetRecordedTransactions(t *testing.T) {
 	service, user, _, walletStore := newWalletServiceTestFixture(t)
 	want := []models.Transaction{{UserID: user.ID, Hash: "block-a"}, {UserID: user.ID, Hash: "block-b"}}

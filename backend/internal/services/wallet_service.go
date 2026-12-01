@@ -87,6 +87,9 @@ func (s *WalletService) GetTransactionHistory(ctx context.Context, userID int64,
 		return nil, err
 	}
 	history, err := s.blockchain.GetAccountHistory(ctx, user.NanoAccount, count, strings.TrimSpace(head))
+	if blockchain.IsUnopenedAccount(err) {
+		return &blockchain.AccountHistory{Entries: []blockchain.AccountHistoryEntry{}}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get wallet transaction history: %w", err)
 	}
@@ -103,6 +106,9 @@ func (s *WalletService) GetWalletInfo(ctx context.Context, userID int64) (*Walle
 		return nil, err
 	}
 	info, err := s.blockchain.GetAccountInfo(ctx, user.NanoAccount, true)
+	if blockchain.IsUnopenedAccount(err) {
+		return &WalletInfo{Account: user.NanoAccount, AccountInfo: &blockchain.AccountInfo{Balance: "0"}}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get wallet info: %w", err)
 	}

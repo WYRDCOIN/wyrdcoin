@@ -30,22 +30,22 @@
 - [x] **4. Document a reproducible development wallet.** See the [development wallet guide](DEVELOPMENT_WALLET.md).
   - Show how to associate a test Discord identity with a funded development account.
   - Show how to make its matching signing key available locally. Keep credentials out of the repo.
-  - Explain that signing in does not provision an account. The wallet API errors if no account is configured.
+  - Explain how to skip automatic setup and attach the funded fixture. The wallet API errors until an account is configured.
   - Keep this fixture dev-only. It does not exercise self-service provisioning or key recovery.
   - **Verify:** On a fresh dev instance, the documented setup gets an account ID and raw balance from `GET /api/wallet`.
 
-- [ ] **4a. Provision an account after first sign-in.**
+- [x] **4a. Provision an account after first sign-in.**
   - Keep sign-in and wallet custody separate. When a signed-in user has no account, take them through wallet setup before showing the dashboard. Existing users keep their account.
   - Move signing-library selection and known-vector verification ahead of wallet setup. Generate the signing key in the browser and encrypt it there with a key derived from a separate wallet passphrase. Use a reviewed Argon2id implementation with a random salt and versioned parameters, and AES-GCM with a fresh nonce. Authenticate the public account ID and format version with the ciphertext.
-  - The version 1 encryption module lives in `frontend/public/wallet-key.mjs` and has independent test vectors. Check KDF performance on supported devices and keep the UI responsive before wiring it into setup.
+  - Use the independently tested version 1 encryption module in `frontend/public/wallet-key.mjs`. Run setup cryptography in a Web Worker to keep the UI responsive.
   - The browser signing adapter in `frontend/public/wallet-signing.mjs` generates keys, derives public account IDs, and signs only domain-separated enrollment challenges. The pinned implementation has been checked against the bundled node's public vectors and native verifier.
   - The [enrollment API](../backend/docs/api.md#wallet-enrollment) binds a short-lived challenge to the signed-in user, verifies proof of control, and saves the public account and encrypted key atomically. It does not accept plaintext keys or passphrases. Connect the browser setup flow to it.
-  - Unlock in the browser, verify that the decrypted key matches the stored account, and keep the unlocked key only in memory for the active wallet page. Clear the passphrase input after deriving the key; lock on sign-out, idle timeout, or page reload. Do not save the passphrase or unlocked key in browser storage. Leave persistent device unlock for a separate design.
+  - Reopen the encrypted backup in the worker and verify that it derives the same public account before saving it. Clear the passphrase fields and terminate the worker. Interactive unlock is part of local signing below.
   - Explain that Discord login grants access to the encrypted backup, not the ability to spend, and cannot recover a forgotten wallet passphrase. Existing accounts without an encrypted key must not be silently replaced.
   - New accounts start unfunded. Distinguish an account that has never received funds from a node error; return a balance of `"0"` and empty history for the former. Do not distribute coins as part of sign-in.
   - **Verify:** First sign-in leads to setup, enrollment yields a public account and exact zero balance, and later sign-ins reuse it. Wrong passphrases and tampered ciphertext fail to unlock. Invalid or replayed proofs cannot change the assignment. Neither plaintext keys nor passphrases leave the browser.
 
-- [ ] **5. Render the wallet dashboard.**
+- [x] **5. Render the wallet dashboard.**
   - Use the first account in `GET /api/wallet` for the MVP.
   - Show the full public account ID and exact balance. Include the account ID in the history link.
   - Show loading, no-account, and error states. Don't guess the cause of a generic server error.
@@ -76,7 +76,7 @@
 
 - [ ] **9. Add local signing.**
   - Extend the pinned browser signing adapter to support reviewed transfer templates. Keep enrollment proofs and transfer signing as separate operations.
-  - Import the key only for the current operation. Derive its public account ID and check that it matches the sender.
+  - Fetch the encrypted backup and unlock it in the browser when needed. Derive its public account ID and check that it matches the sender. Keep the unlocked key only in memory for the active wallet page; lock on sign-out, idle timeout, or reload. Leave persistent device unlock for a separate design.
   - Check that the prepared block matches the reviewed sender, recipient, and amount. Sign the template without changing its fields.
   - Keep signing material out of requests, URLs, browser storage, and logs. Clear the input and release references when finished or canceled.
   - **Verify:** Known signing vectors pass. Wrong keys and mismatched templates are rejected. No signing material leaves the browser.

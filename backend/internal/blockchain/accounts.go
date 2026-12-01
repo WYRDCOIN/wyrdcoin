@@ -119,6 +119,13 @@ func (c *Client) CheckAccountExists(ctx context.Context, account string) (bool, 
 	return response.Frontier != "", nil
 }
 
+// IsUnopenedAccount reports the node's specific missing-account response.
+// Transport errors and other RPC messages must not be treated as zero balance.
+func IsUnopenedAccount(err error) bool {
+	var rpcErr *RPCError
+	return errors.As(err, &rpcErr) && strings.EqualFold(strings.TrimSpace(rpcErr.Message), "account not found")
+}
+
 // RPCError is an error returned by the Nano node in an HTTP 200 response.
 type RPCError struct {
 	Message string
