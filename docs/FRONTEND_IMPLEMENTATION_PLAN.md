@@ -87,7 +87,7 @@
   - Keep the form responsive. Stop the worker on cancel or expiry.
   - **Verify:** A known fixture validates the output and the dev node accepts it. Canceling or expiring the intent prevents submission.
 
-- [ ] **11. Submit signed transfers and handle failures.**
+- [x] **11. Submit signed transfers and handle failures.**
   - Prevent concurrent submissions after confirmation.
   - Send only `transfer_id`, `signature`, and `work` to `POST /api/wallet/{accountId}/transfer`.
   - On success, show the transaction reference and reload the balance.

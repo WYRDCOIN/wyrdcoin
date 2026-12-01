@@ -59,7 +59,6 @@
         </section>
         <section id="wallet-send" aria-labelledby="send-heading">
           <h2 id="send-heading">Send</h2>
-          <p>You can review and sign a transfer on this device, but sending is not available yet.</p>
           <form id="send-form">
             <fieldset id="send-fields" disabled>
               <div class="wallet-field">
@@ -75,7 +74,7 @@
               <button type="submit">Review transfer</button>
             </fieldset>
           </form>
-          <p id="send-status" role="status"></p>
+          <p id="send-status" role="status" tabindex="-1"></p>
           <div id="send-review" hidden>
             <h3 id="send-review-heading" tabindex="-1">Review transfer</h3>
             <dl>
@@ -88,16 +87,16 @@
             </dl>
             <form id="send-unlock-form" autocomplete="off" hidden>
               <fieldset id="send-unlock-fields" disabled>
-                <legend>Sign this transfer</legend>
+                <legend>Unlock wallet</legend>
                 <div class="wallet-field">
                   <label for="send-passphrase">Wallet passphrase</label>
                   <input id="send-passphrase" type="password" required maxlength="256">
                 </div>
-                <button type="submit">Confirm and sign locally</button>
+                <button type="submit">Confirm and send</button>
               </fieldset>
             </form>
           </div>
-          <button id="send-cancel" type="button" hidden>Cancel transfer</button>
+          <button id="send-cancel" type="button" hidden>Cancel</button>
         </section>
       </div>
     </div>

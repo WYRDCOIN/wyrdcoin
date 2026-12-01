@@ -17,7 +17,7 @@ const overview = document.querySelector('#wallet-overview');
 const walletAccount = document.querySelector('#wallet-account');
 const walletBalance = document.querySelector('#wallet-balance');
 const sendSection = document.querySelector('#wallet-send');
-const sendView = sendSection ? createSendView(sendSection) : null;
+const sendView = sendSection ? createSendView(sendSection, {refreshBalance}) : null;
 const historyLink = document.querySelector('#history-link');
 const historyStatus = document.querySelector('#history-status');
 const historyMore = document.querySelector('#history-more');
@@ -56,6 +56,21 @@ function showSignedOut() {
 
 sessionEvents.addEventListener('signed-out', showSignedOut);
 
+function readAccountBalance(account, expectedId) {
+  if (account?.id !== expectedId || typeof account.balance !== 'string' || !/^\d+$/.test(account.balance)) {
+    throw new Error('Invalid wallet response.');
+  }
+  return account.balance;
+}
+
+async function refreshBalance(accountId, signal) {
+  const data = await apiRequest('/wallet', {signal});
+  signal.throwIfAborted();
+  const balance = readAccountBalance(data?.accounts?.[0], accountId);
+  walletBalance.textContent = balance;
+  return balance;
+}
+
 async function checkSession(setupMessage = '') {
   sessionCheck?.abort();
   const check = new AbortController();
@@ -93,12 +108,10 @@ async function checkSession(setupMessage = '') {
         retry.hidden = false;
         return;
       }
-      if (account.id !== enrollment.account_id || typeof account.balance !== 'string' || !/^\d+$/.test(account.balance)) {
-        throw new Error('Invalid wallet response.');
-      }
+      const balance = readAccountBalance(account, enrollment.account_id);
       walletAccount.textContent = account.id;
-      sendView.setAccount(account.id, account.balance);
-      walletBalance.textContent = account.balance;
+      sendView.setAccount(account.id, balance);
+      walletBalance.textContent = balance;
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
       overview.hidden = false;
@@ -180,8 +193,9 @@ async function logout() {
     showSignedOut();
   } catch (error) {
     if (error.status !== 401) {
-      if (sendView && !wallet.hidden && !overview.hidden) sendView.setAccount(walletAccount.textContent, walletBalance.textContent);
-      status.textContent = 'Could not confirm sign-out. Try again.';
+      status.textContent = sendView && !wallet.hidden && !overview.hidden
+        ? 'Could not confirm sign-out. Try again, or reload your wallet and check transaction history before sending.'
+        : 'Could not confirm sign-out. Try again.';
     }
   } finally {
     signOut.disabled = false;
