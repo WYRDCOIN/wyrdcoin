@@ -96,11 +96,11 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Run test script to verify setup
 
 ### Step 0.10: Create Test Infrastructure
-- [ ] Create `tests/test_setup.go` with:
+- [x] Create `tests/test_setup.go` with:
   - Test database setup
   - Test config setup
   - Test cleanup
-- [ ] Verify tests run with `go test -v ./...`
+- [x] Verify tests run with `go test -v ./...`
 
 ---
 
