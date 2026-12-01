@@ -52,7 +52,7 @@
   - Leave sends unavailable until the transfer flow is ready.
   - **Verify:** A balance above `Number.MAX_SAFE_INTEGER` displays exactly. Long IDs stay readable. Wallet actions remain disabled after a failed load.
 
-- [ ] **6. Render the first history page.**
+- [x] **6. Render the first history page.**
   - Read the account ID from the history link. Fetch `GET /api/wallet/{accountId}/history`.
   - Show counterparty, amount, timestamp, and confirmation state in server order.
   - Don't guess send or receive direction. Keep unknown confirmation distinct from unconfirmed.

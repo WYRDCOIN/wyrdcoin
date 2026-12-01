@@ -2,7 +2,7 @@
 
 It consists of simple html/css/js with no framework. The UI follows a brutalist approach with mostly text and minimal styling.
 
-The dashboard shows your exact balance and public account ID. Transaction history rendering and sending are not available yet.
+The dashboard shows your exact balance and public account ID, and links to the first page of transaction history. History pagination and sending are not available yet.
 
 ## Local preview
 

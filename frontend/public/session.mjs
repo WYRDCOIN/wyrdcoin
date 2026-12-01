@@ -1,5 +1,6 @@
 import {apiRequest, sessionEvents} from './api.mjs';
 import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollment-client.mjs';
+import {loadHistory} from './history.mjs';
 import {setupPassphraseValidation} from './passphrase-validation.mjs';
 import {setupPassphraseVisibility} from './passphrase-visibility.mjs';
 
@@ -14,12 +15,14 @@ const validatePassphrases = form ? setupPassphraseValidation(form) : null;
 const overview = document.querySelector('#wallet-overview');
 const historyLink = document.querySelector('#history-link');
 const historyStatus = document.querySelector('#history-status');
+const historyEntries = document.querySelector('#history-entries');
 let sessionCheck, enrolling;
 
 function clearWallet() {
   wallet.hidden = true;
   if (setup) setup.hidden = true;
   if (overview) overview.hidden = true;
+  if (historyEntries) historyEntries.hidden = true;
   if (historyLink) {
     historyLink.hidden = true;
     historyLink.href = '/history.html';
@@ -67,7 +70,13 @@ async function checkSession(setupMessage = '') {
       return;
     }
     if (historyStatus) {
-      historyStatus.textContent = 'Transaction history is not available yet.';
+      status.textContent = '';
+      await loadHistory({
+        search: window.location.search,
+        status: historyStatus,
+        list: historyEntries,
+        signal,
+      });
     } else {
       const data = await apiRequest('/wallet', {signal});
       signal.throwIfAborted();
@@ -90,8 +99,10 @@ async function checkSession(setupMessage = '') {
   } catch (error) {
     if (signal.aborted || error.status === 401) return;
     const unavailable = error.name === 'APIError' && (error.status == null || [502, 503, 504].includes(error.status));
+    if (historyStatus) historyStatus.textContent = '';
     status.textContent = unavailable ? 'The wallet service is unavailable. Try again.'
-      : signedIn ? 'Could not load your wallet. Try again.' : 'Could not check your session. Try again.';
+      : !signedIn ? 'Could not check your session. Try again.'
+      : historyStatus ? 'Could not load transaction history. Try again.' : 'Could not load your wallet. Try again.';
     retry.hidden = false;
   } finally {
     if (sessionCheck === check) sessionCheck = undefined;

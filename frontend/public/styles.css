@@ -61,6 +61,14 @@ dd {
   margin-block-end: 0.5rem;
 }
 
+.history-entries {
+  padding-inline-start: 1.5rem;
+}
+
+.history-entries > li {
+  border-block-start: 1px solid currentColor;
+}
+
 :focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
