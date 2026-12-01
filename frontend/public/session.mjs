@@ -3,6 +3,7 @@ import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollm
 import {createHistoryView} from './history.mjs';
 import {setupPassphraseValidation} from './passphrase-validation.mjs';
 import {setupPassphraseVisibility} from './passphrase-visibility.mjs';
+import {createSendView} from './send.mjs';
 
 const status = document.querySelector('#session-status');
 const signIn = document.querySelector('#sign-in');
@@ -13,6 +14,9 @@ const setup = document.querySelector('#wallet-setup');
 const form = document.querySelector('#enroll-wallet');
 const validatePassphrases = form ? setupPassphraseValidation(form) : null;
 const overview = document.querySelector('#wallet-overview');
+const walletAccount = document.querySelector('#wallet-account');
+const sendSection = document.querySelector('#wallet-send');
+const sendView = sendSection ? createSendView(sendSection) : null;
 const historyLink = document.querySelector('#history-link');
 const historyStatus = document.querySelector('#history-status');
 const historyMore = document.querySelector('#history-more');
@@ -29,6 +33,7 @@ function clearWallet() {
   if (setup) setup.hidden = true;
   if (overview) overview.hidden = true;
   historyView?.reset();
+  sendView?.reset();
   if (historyLink) {
     historyLink.hidden = true;
     historyLink.href = '/history.html';
@@ -90,7 +95,8 @@ async function checkSession(setupMessage = '') {
       if (account.id !== enrollment.account_id || typeof account.balance !== 'string' || !/^\d+$/.test(account.balance)) {
         throw new Error('Invalid wallet response.');
       }
-      document.querySelector('#wallet-account').textContent = account.id;
+      walletAccount.textContent = account.id;
+      sendView.setAccount(account.id);
       document.querySelector('#wallet-balance').textContent = account.balance;
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
@@ -166,12 +172,14 @@ async function logout() {
   sessionCheck?.abort();
   enrolling?.abort();
   form?.reset();
+  sendView?.reset();
   status.textContent = 'Signing out…';
   try {
     await apiRequest('/auth/logout', {method: 'POST'});
     showSignedOut();
   } catch (error) {
     if (error.status !== 401) {
+      if (sendView && !wallet.hidden && !overview.hidden) sendView.setAccount(walletAccount.textContent);
       status.textContent = 'Could not confirm sign-out. Try again.';
     }
   } finally {

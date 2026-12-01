@@ -30,12 +30,21 @@ dd {
   min-inline-size: 0;
 }
 
-.passphrase-field {
+#send-fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.passphrase-field,
+.wallet-field {
   margin-block-end: 0.75rem;
   max-inline-size: 28rem;
 }
 
-.passphrase-field input {
+.passphrase-field input,
+.wallet-field input {
   display: block;
   inline-size: 100%;
   min-block-size: 2.75rem;
@@ -44,11 +53,11 @@ dd {
   padding-inline: 0.5rem;
 }
 
-.passphrase-feedback {
+.field-feedback {
   margin: 0.25rem 0 0;
 }
 
-.passphrase-feedback[data-valid="true"] {
+.field-feedback[data-valid="true"] {
   font-weight: bold;
 }
 

@@ -67,7 +67,7 @@
 
 ## Send flow
 
-- [ ] **8. Build the send form and review step.**
+- [x] **8. Build the send form and review step.**
   - Collect a recipient account ID and a positive whole-number amount in raw units.
   - Call `POST /api/wallet/{accountId}/transfer/prepare`. Let the server validate the recipient and available funds.
   - Keep the intent in memory. Show the recipient, amount, and expiry for explicit confirmation.
