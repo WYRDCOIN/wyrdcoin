@@ -285,12 +285,12 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 - [x] Create test for auth routes
 
 ### Step 4.4: Implement User Service
-- [ ] Create `internal/services/user_service.go` with:
+- [x] Create `internal/services/user_service.go` with:
   - GetUserByID
   - GetUserByDiscordID
   - CreateUserFromDiscord
   - UpdateUser
-- [ ] Create tests for user service
+- [x] Create tests for user service
 
 ---
 
