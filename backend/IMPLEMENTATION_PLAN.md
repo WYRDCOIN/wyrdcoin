@@ -147,11 +147,11 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Create tests for repositories
 
 ### Step 1.6: Add Database Service
-- [ ] Create `internal/db/service.go` with:
+- [x] Create `internal/db/service.go` with:
   - Database initialization wrapper
   - Dependency injection setup
   - Error propagation
-- [ ] Create test for database service
+- [x] Create test for database service
 
 ---
 
