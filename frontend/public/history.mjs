@@ -40,7 +40,7 @@ function renderTransaction(document, entry) {
   }
 
   field('Counterparty', typeof entry?.account === 'string' && entry.account ? entry.account : 'Unknown');
-  field('Amount (raw units)', typeof entry?.amount === 'string' && entry.amount ? entry.amount : 'Unknown');
+  field('Amount', typeof entry?.amount === 'string' && entry.amount ? entry.amount : 'Unknown');
   field('Timestamp', time);
   field('Confirmation', confirmationLabel(entry?.confirmed));
   return row;

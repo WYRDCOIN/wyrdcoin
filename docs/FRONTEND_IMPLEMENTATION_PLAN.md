@@ -3,7 +3,7 @@
 - Build the wallet in the [frontend README](../frontend/README.md) with plain HTML, CSS, and JavaScript.
 - Use the [backend API contract](../backend/docs/api.md) and current routes.
 - Treat each checkbox as one commit. Check it off when verification passes.
-- Label amounts as **raw units**. Keep them as decimal strings; never convert them to JavaScript `Number`.
+- Display amounts in raw units without adding a unit suffix to field labels. Keep them as decimal strings; never convert them to JavaScript `Number`.
 - Keep chain-specific details out of user-facing labels.
 
 ## Foundation and read-only wallet
@@ -99,8 +99,8 @@
 
 A confirmed send makes funds **available to claim**; it does not increase the recipient’s spendable balance. The recipient must sign and publish a separate receive transaction, including for the first claim that opens a new ledger account. Creating a wallet at sign-in does not open that account. This is enforced by the bundled node’s [state-block validation](../node/nano-node/nano/secure/ledger_processor.cpp#L334).
 
-- [ ] **11a. Lead with total funds and show what is spendable.**
-  - Expose the confirmed, unclaimed incoming total from the same node balance read, including for accounts that have never been opened. Show **Total funds** first, with **Available to spend** and **Incoming** directly below it. Calculate the total with exact integer arithmetic and display all amounts in raw units. Never use the combined total to authorize a send, or show an unknown incoming amount as zero.
+- [x] **11a. Lead with total funds and show what is spendable.**
+  - Expose the confirmed, unclaimed incoming total from the same node balance read, including for accounts that have never been opened. Show the **Account ID** above the funds breakdown: **Total funds**, then **Available to spend** and **Incoming**. Calculate the total on the server with exact integer arithmetic and display all amounts in raw units. Never use the combined total to authorize a send, or show an unknown incoming amount as zero.
   - Explain that incoming funds become spendable when the wallet claims them. Keep individual transfers one click away: add an authenticated, account-scoped read of confirmed unclaimed transfers with bounded pagination. Show the source reference, sender when available, and exact amount. Keep unclaimed transfers out of the recipient’s transaction history and distinguish an empty list from a failed read.
   - **Verify:** After a confirmed dev send of `"40"` to a newly enrolled wallet, total funds and incoming both show `"40"`, available to spend stays `"0"`, and history stays empty. Claiming moves the amount from incoming to spendable without changing the total. Another user cannot read that account’s incoming list through the wallet API.
 

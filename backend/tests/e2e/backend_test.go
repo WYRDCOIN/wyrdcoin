@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,7 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wyrdcoin/backend/internal/auth"
 	"github.com/wyrdcoin/backend/internal/db"
+	"github.com/wyrdcoin/backend/internal/models"
 )
 
 func runWalletJourney(t *testing.T, endpoint string, sign func(block map[string]string, root, threshold string) (signature, work, hash string)) {
@@ -58,20 +61,18 @@ func runWalletJourney(t *testing.T, endpoint string, sign func(block map[string]
 		t.Fatalf("session profile = %+v, want %+v", me.User, login.User)
 	}
 
-	// The API has no account enrollment endpoint. Assign a fixture address
-	// to the user created by OAuth; do not seed the user or their session.
+	// Assign the funded dev fixture to the user created by OAuth.
 	provisionAccount(t, database)
 	type walletResponse struct {
 		Accounts []struct {
-			ID      string `json:"id"`
-			Balance string `json:"balance"`
+			ID, Balance, Incoming, Total string
 		} `json:"accounts"`
 	}
 	assertBalance := func(want string) string {
 		t.Helper()
 		var wallet walletResponse
 		request(t, client, baseURL, http.MethodGet, "/wallet", nil, http.StatusOK, &wallet)
-		if len(wallet.Accounts) != 1 || wallet.Accounts[0].ID != sender || wallet.Accounts[0].Balance != want {
+		if len(wallet.Accounts) != 1 || wallet.Accounts[0].ID != sender || wallet.Accounts[0].Balance != want || wallet.Accounts[0].Total != want || wallet.Accounts[0].Incoming != "0" {
 			t.Fatalf("wallet = %+v, want account %s with balance %s", wallet, sender, want)
 		}
 		return wallet.Accounts[0].ID
@@ -95,6 +96,9 @@ func runWalletJourney(t *testing.T, endpoint string, sign func(block map[string]
 	if !strings.EqualFold(submitted.Hash, wantHash) {
 		t.Fatalf("submitted hash = %q, want %q", submitted.Hash, wantHash)
 	}
+	// Node acceptance can precede confirmation. Wait for the dev send to
+	// confirm before reading the confirmed funds view.
+	waitForConfirmation(t, endpoint, submitted.Hash)
 	assertBalance(devBalanceAfterTransfer)
 	var history struct {
 		History []struct{ Account, Amount string }
@@ -104,9 +108,98 @@ func runWalletJourney(t *testing.T, endpoint string, sign func(block map[string]
 		t.Fatalf("wallet history = %+v, want the outgoing transfer as the newest entry", history)
 	}
 
+	incomingPath := "/wallet/" + recipient + "/incoming"
+	request(t, &http.Client{Timeout: 5 * time.Second}, baseURL, http.MethodGet, incomingPath, nil, http.StatusUnauthorized, nil)
+	request(t, client, baseURL, http.MethodGet, incomingPath, nil, http.StatusNotFound, nil)
+	recipientClient := openRecipientSession(t, baseURL, database)
+	var funds walletResponse
+	request(t, recipientClient, baseURL, http.MethodGet, "/wallet", nil, http.StatusOK, &funds)
+	if len(funds.Accounts) != 1 || funds.Accounts[0].ID != recipient || funds.Accounts[0].Balance != "0" || funds.Accounts[0].Incoming != "40" || funds.Accounts[0].Total != "40" {
+		t.Fatalf("unopened recipient funds = %+v", funds)
+	}
+	var incoming struct {
+		Account, Next string
+		Incoming      []struct{ Reference, Sender, Amount string }
+	}
+	request(t, recipientClient, baseURL, http.MethodGet, incomingPath+"?count=1", nil, http.StatusOK, &incoming)
+	if incoming.Account != recipient || incoming.Next != "" || len(incoming.Incoming) != 1 || !strings.EqualFold(incoming.Incoming[0].Reference, submitted.Hash) || incoming.Incoming[0].Sender != sender || incoming.Incoming[0].Amount != "40" {
+		t.Fatalf("unopened recipient incoming = %+v", incoming)
+	}
+	request(t, recipientClient, baseURL, http.MethodGet, "/wallet/"+recipient+"/history", nil, http.StatusOK, &history)
+	if history.History == nil || len(history.History) != 0 {
+		t.Fatalf("unclaimed transfer appeared in history: %+v", history)
+	}
+
+	waitForConfirmation(t, endpoint, claimDevTransfer(t, endpoint, submitted.Hash))
+	request(t, recipientClient, baseURL, http.MethodGet, "/wallet", nil, http.StatusOK, &funds)
+	if len(funds.Accounts) != 1 || funds.Accounts[0].Balance != "40" || funds.Accounts[0].Incoming != "0" || funds.Accounts[0].Total != "40" {
+		t.Fatalf("recipient funds after claim = %+v", funds)
+	}
+	request(t, recipientClient, baseURL, http.MethodGet, incomingPath, nil, http.StatusOK, &incoming)
+	if incoming.Incoming == nil || len(incoming.Incoming) != 0 || incoming.Next != "" {
+		t.Fatalf("recipient incoming after claim = %+v", incoming)
+	}
+
 	request(t, client, baseURL, http.MethodPost, "/auth/logout", nil, http.StatusNoContent, nil)
 	request(t, client, baseURL, http.MethodGet, "/auth/me", nil, http.StatusUnauthorized, nil)
 	request(t, client, baseURL, http.MethodGet, "/wallet", nil, http.StatusUnauthorized, nil)
+}
+
+func waitForConfirmation(t *testing.T, endpoint, hash string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	client := &http.Client{Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+	for {
+		var block struct{ Confirmed string }
+		if err := nodeRPC(ctx, client, endpoint, map[string]string{"action": "block_info", "hash": hash}, &block); err != nil {
+			t.Fatal(err)
+		}
+		if block.Confirmed == "true" {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("dev block %s not confirmed: %v", hash, ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
+// Assign a second test identity an unopened account so the same confirmed
+// incoming transfer can be checked with both an owner and a non-owner session.
+func openRecipientSession(t *testing.T, baseURL, database string) *http.Client {
+	t.Helper()
+	conn, err := db.Connect(db.DatabaseConfig{DSN: database})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	user := models.DiscordUser{DiscordID: "test-recipient"}
+	if _, err := conn.DB().ExecContext(t.Context(), `INSERT INTO users (discord_id, nano_account) VALUES (?, ?)`, user.DiscordID, recipient); err != nil {
+		t.Fatal(err)
+	}
+	store, err := auth.NewSQLiteSessionStore(conn.DB())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.Create(user, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, err := url.Parse(baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jar.SetCookies(origin, []*http.Cookie{{Name: auth.DefaultSessionCookieName, Value: session.SessionToken}})
+	return &http.Client{Jar: jar, Timeout: 5 * time.Second}
 }
 
 func provisionAccount(t *testing.T, database string) {

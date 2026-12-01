@@ -4,10 +4,13 @@ package services
 import (
 	"context"
 	"fmt"
+	"math/big"
+	"net/http"
 	"strings"
 
 	"github.com/wyrdcoin/backend/internal/blockchain"
 	"github.com/wyrdcoin/backend/internal/db/repositories"
+	apperrors "github.com/wyrdcoin/backend/internal/errors"
 	"github.com/wyrdcoin/backend/internal/models"
 )
 
@@ -24,6 +27,8 @@ type WalletStore interface {
 // NanoAccountClient provides read-only account operations required by WalletService.
 type NanoAccountClient interface {
 	GetAccountBalance(ctx context.Context, account string) (string, error)
+	GetAccountFunds(ctx context.Context, account string) (blockchain.AccountFunds, error)
+	GetIncoming(ctx context.Context, account string, count int, offset uint32) ([]blockchain.IncomingTransfer, error)
 	GetAccountHistory(ctx context.Context, account string, count int, offset string) (*blockchain.AccountHistory, error)
 	GetAccountInfo(ctx context.Context, account string, representative bool) (*blockchain.AccountInfo, error)
 }
@@ -94,6 +99,49 @@ func (s *WalletService) GetTransactionHistory(ctx context.Context, userID int64,
 		return nil, fmt.Errorf("get wallet transaction history: %w", err)
 	}
 	return history, nil
+}
+
+// WalletFunds is the public account and its confirmed raw-unit amounts.
+type WalletFunds struct {
+	ID       string `json:"id"`
+	Balance  string `json:"balance"`
+	Incoming string `json:"incoming"`
+	Total    string `json:"total"`
+}
+
+func (s *WalletService) GetWalletFunds(ctx context.Context, userID int64) (WalletFunds, error) {
+	if err := s.validate(); err != nil {
+		return WalletFunds{}, err
+	}
+	user, err := s.getWalletUser(ctx, userID)
+	if err != nil {
+		return WalletFunds{}, err
+	}
+	funds, err := s.blockchain.GetAccountFunds(ctx, user.NanoAccount)
+	if err != nil {
+		return WalletFunds{}, err
+	}
+	balance, balanceOK := new(big.Int).SetString(funds.Balance, 10)
+	incoming, incomingOK := new(big.Int).SetString(funds.Incoming, 10)
+	if !balanceOK || !incomingOK || balance.Sign() < 0 || incoming.Sign() < 0 {
+		return WalletFunds{}, fmt.Errorf("invalid wallet funds amounts")
+	}
+	total := new(big.Int).Add(balance, incoming).String()
+	return WalletFunds{ID: user.NanoAccount, Balance: funds.Balance, Incoming: funds.Incoming, Total: total}, nil
+}
+
+func (s *WalletService) GetIncoming(ctx context.Context, userID int64, account string, count int, offset uint32) ([]blockchain.IncomingTransfer, error) {
+	if err := s.validate(); err != nil {
+		return nil, err
+	}
+	user, err := s.getWalletUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if account != user.NanoAccount {
+		return nil, apperrors.New("account not found", http.StatusNotFound)
+	}
+	return s.blockchain.GetIncoming(ctx, user.NanoAccount, count, offset)
 }
 
 // GetWalletInfo returns Nano account ledger information for the user.

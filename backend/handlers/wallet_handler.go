@@ -20,6 +20,8 @@ const (
 
 // WalletOperations defines the read-only wallet operations exposed by this handler.
 type WalletOperations interface {
+	GetWalletFunds(ctx context.Context, userID int64) (services.WalletFunds, error)
+	GetIncoming(ctx context.Context, userID int64, account string, count int, offset uint32) ([]blockchain.IncomingTransfer, error)
 	GetWalletInfo(ctx context.Context, userID int64) (*services.WalletInfo, error)
 	GetTransactionHistory(ctx context.Context, userID int64, count int, next string) (*blockchain.AccountHistory, error)
 }
@@ -43,11 +45,6 @@ func NewWalletHandler(wallet WalletOperations) *WalletHandler {
 	return &WalletHandler{Wallet: wallet}
 }
 
-type walletAccount struct {
-	ID      string `json:"id"`
-	Balance string `json:"balance"`
-}
-
 type walletHistoryEntry struct {
 	Account   string `json:"account"`
 	Amount    string `json:"amount"`
@@ -55,7 +52,7 @@ type walletHistoryEntry struct {
 	Confirmed string `json:"confirmed"`
 }
 
-// Overview returns the authenticated user's Nano accounts and balances. The
+// Overview returns the authenticated user's accounts and funds. The
 // current service provides one account; the slice preserves the multi-account API shape.
 func (h *WalletHandler) Overview(w http.ResponseWriter, r *http.Request) {
 	if !h.requireGet(w, r) || !h.valid(w) {
@@ -65,18 +62,14 @@ func (h *WalletHandler) Overview(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	info, err := h.Wallet.GetWalletInfo(r.Context(), userID)
+	funds, err := h.Wallet.GetWalletFunds(r.Context(), userID)
 	if err != nil {
 		h.WriteError(w, err)
 		return
 	}
-	if info == nil || info.AccountInfo == nil {
-		h.WriteError(w, fmt.Errorf("wallet overview is unavailable"))
-		return
-	}
 	h.WriteJSON(w, http.StatusOK, struct {
-		Accounts []walletAccount `json:"accounts"`
-	}{Accounts: []walletAccount{{ID: info.Account, Balance: info.Balance}}})
+		Accounts []services.WalletFunds `json:"accounts"`
+	}{Accounts: []services.WalletFunds{funds}})
 }
 
 // History returns the authenticated user's on-chain history. Pagination uses
@@ -90,14 +83,10 @@ func (h *WalletHandler) History(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	count := defaultWalletHistoryCount
-	if rawCount := strings.TrimSpace(r.URL.Query().Get("count")); rawCount != "" {
-		parsed, err := strconv.Atoi(rawCount)
-		if err != nil || parsed <= 0 || parsed > maxWalletHistoryCount {
-			h.WriteError(w, apperrors.New("count must be an integer between 1 and 100", http.StatusBadRequest))
-			return
-		}
-		count = parsed
+	count, err := walletPageCount(r)
+	if err != nil {
+		h.WriteError(w, err)
+		return
 	}
 	requestedAccount := strings.TrimSpace(r.PathValue("accountId"))
 	if requestedAccount == "" {
@@ -145,6 +134,18 @@ func (h *WalletHandler) History(w http.ResponseWriter, r *http.Request) {
 		History []walletHistoryEntry `json:"history"`
 		Next    string               `json:"next"`
 	}{Account: info.Account, History: responseEntries, Next: history.Offset})
+}
+
+func walletPageCount(r *http.Request) (int, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get("count"))
+	if raw == "" {
+		return defaultWalletHistoryCount, nil
+	}
+	count, err := strconv.Atoi(raw)
+	if err != nil || count <= 0 || count > maxWalletHistoryCount {
+		return 0, apperrors.New("count must be an integer between 1 and 100", http.StatusBadRequest)
+	}
+	return count, nil
 }
 
 func (h *WalletHandler) requireGet(w http.ResponseWriter, r *http.Request) bool {

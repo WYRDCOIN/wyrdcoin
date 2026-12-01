@@ -28,6 +28,18 @@ type walletHandlerWallet struct {
 	call    string
 }
 
+func (f *walletHandlerWallet) GetWalletFunds(_ context.Context, userID int64) (services.WalletFunds, error) {
+	f.call, f.userID = "info", userID
+	if f.info == nil || f.info.AccountInfo == nil {
+		return services.WalletFunds{}, errors.New("wallet unavailable")
+	}
+	return services.WalletFunds{ID: f.info.Account, Balance: f.info.Balance, Incoming: "40", Total: "49"}, f.err
+}
+
+func (f *walletHandlerWallet) GetIncoming(context.Context, int64, string, int, uint32) ([]blockchain.IncomingTransfer, error) {
+	return nil, f.err
+}
+
 func (f *walletHandlerWallet) GetWalletInfo(_ context.Context, userID int64) (*services.WalletInfo, error) {
 	f.call, f.userID = "info", userID
 	return f.info, f.err

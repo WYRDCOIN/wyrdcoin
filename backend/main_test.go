@@ -109,12 +109,12 @@ func TestBrowserSessionReachesWalletRoutes(t *testing.T) {
 	const account = "nano_example"
 	nano := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req map[string]string
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req["action"] != "account_info" || req["account"] != account {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req["action"] != "account_balance" || req["account"] != account || req["include_only_confirmed"] != "true" {
 			t.Errorf("unexpected Nano request: %v (%v)", req, err)
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		_, _ = io.WriteString(w, `{"frontier":"mock-frontier","balance":"42"}`)
+		_, _ = io.WriteString(w, `{"balance":"42","receivable":"0"}`)
 	}))
 	defer nano.Close()
 	t.Setenv("NANO_RPC_URL", nano.URL)

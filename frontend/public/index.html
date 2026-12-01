@@ -51,11 +51,19 @@
         <section aria-labelledby="overview-heading">
           <h2 id="overview-heading">Overview</h2>
           <dl>
-            <dt>Balance (raw units)</dt>
-            <dd id="wallet-balance" data-wallet-data></dd>
             <dt>Account ID</dt>
             <dd id="wallet-account" data-wallet-data></dd>
+            <dt>Total funds</dt>
+            <dd id="wallet-total" data-wallet-data></dd>
+            <dt>Available to spend</dt>
+            <dd id="wallet-balance" data-wallet-data></dd>
+            <dt>Incoming</dt>
+            <dd id="wallet-incoming" data-wallet-data></dd>
           </dl>
+          <p>Incoming funds become spendable when your wallet claims them. Claiming is not yet available here.</p>
+          <p id="incoming-status" role="status"></p>
+          <ul id="incoming-entries" class="history-entries" aria-label="Incoming transfers"></ul>
+          <button id="incoming-more" type="button" hidden>Show incoming transfers</button>
         </section>
         <section id="wallet-send" aria-labelledby="send-heading">
           <h2 id="send-heading">Send</h2>
@@ -67,7 +75,7 @@
                 <p class="field-feedback" id="send-recipient-feedback" role="status">Enter a recipient account ID.</p>
               </div>
               <div class="wallet-field">
-                <label for="send-amount">Amount (raw units)</label>
+                <label for="send-amount">Amount</label>
                 <input id="send-amount" type="text" inputmode="numeric" required autocomplete="off" aria-describedby="send-amount-feedback">
                 <p class="field-feedback" id="send-amount-feedback" role="status">Enter a positive whole-number amount in raw units.</p>
               </div>
@@ -80,7 +88,7 @@
             <dl>
               <dt>Recipient account ID</dt>
               <dd id="send-review-recipient"></dd>
-              <dt>Amount (raw units)</dt>
+              <dt>Amount</dt>
               <dd id="send-review-amount"></dd>
               <dt>Expires (UTC)</dt>
               <dd id="send-review-expiry"></dd>

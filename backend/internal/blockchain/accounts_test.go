@@ -54,6 +54,16 @@ func TestGetAccountBalance(t *testing.T) {
 	}
 }
 
+func TestGetAccountFundsRejectsUnknownIncoming(t *testing.T) {
+	client := newRPCFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		assertRPCRequest(t, r, map[string]string{"action": "account_balance", "account": "nano_1", "include_only_confirmed": "true"})
+		w.Write([]byte(`{"balance":"0"}`))
+	})
+	if _, err := client.GetAccountFunds(t.Context(), "nano_1"); err == nil {
+		t.Fatal("missing incoming amount was accepted")
+	}
+}
+
 func TestGetAccountHistory(t *testing.T) {
 	client := newRPCFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		assertRPCRequest(t, r, map[string]string{

@@ -37,6 +37,14 @@ func (routeWalletOperations) GetBalance(_ context.Context, userID int64) (string
 	}
 	return "1", nil
 }
+func (routeWalletOperations) GetWalletFunds(context.Context, int64) (services.WalletFunds, error) {
+	return services.WalletFunds{ID: "nano_route", Balance: "5", Incoming: "0", Total: "5"}, nil
+}
+
+func (routeWalletOperations) GetIncoming(context.Context, int64, string, int, uint32) ([]blockchain.IncomingTransfer, error) {
+	return nil, nil
+}
+
 func (routeWalletOperations) GetWalletInfo(context.Context, int64) (*services.WalletInfo, error) {
 	return &services.WalletInfo{Account: "nano_route", AccountInfo: &blockchain.AccountInfo{Frontier: "frontier", Balance: "5"}}, nil
 }

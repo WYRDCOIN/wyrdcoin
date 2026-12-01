@@ -61,6 +61,31 @@ func (c *Client) GetAccountBalance(ctx context.Context, account string) (string,
 	return response.Balance, nil
 }
 
+// AccountFunds is the confirmed balance and confirmed unclaimed amount from
+// one node read. Unopened accounts have a zero balance but may have incoming funds.
+type AccountFunds struct {
+	Balance  string `json:"balance"`
+	Incoming string `json:"receivable"`
+}
+
+func (c *Client) GetAccountFunds(ctx context.Context, account string) (AccountFunds, error) {
+	var funds AccountFunds
+	err := c.call(ctx, map[string]string{
+		"action": "account_balance", "account": account, "include_only_confirmed": "true",
+	}, &funds)
+	if err != nil {
+		return AccountFunds{}, fmt.Errorf("get account funds: %w", err)
+	}
+	if !rawDigits(funds.Balance) || !rawDigits(funds.Incoming) {
+		return AccountFunds{}, errors.New("account funds response is missing a valid balance or incoming amount")
+	}
+	return funds, nil
+}
+
+func rawDigits(value string) bool {
+	return value != "" && len(value) <= 39 && strings.Trim(value, "0123456789") == ""
+}
+
 // GetAccountHistory returns account history. Count must be positive; head is an
 // optional block hash at which the node starts the page.
 func (c *Client) GetAccountHistory(ctx context.Context, account string, count int, head string) (*AccountHistory, error) {

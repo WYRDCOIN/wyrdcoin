@@ -36,12 +36,15 @@ func TestIntegrationAuthenticatedTransferWorkflow(t *testing.T) {
 	var submissions atomic.Int32
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Action  string           `json:"action"`
-			Account string           `json:"account"`
-			Count   string           `json:"count"`
-			Head    string           `json:"head"`
-			JSON    string           `json:"json_block"`
-			Block   blockchain.Block `json:"block"`
+			Action        string           `json:"action"`
+			Account       string           `json:"account"`
+			Count         string           `json:"count"`
+			Head          string           `json:"head"`
+			Offset        string           `json:"offset"`
+			Source        string           `json:"source"`
+			ConfirmedOnly string           `json:"include_only_confirmed"`
+			JSON          string           `json:"json_block"`
+			Block         blockchain.Block `json:"block"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || r.Method != http.MethodPost {
 			t.Errorf("invalid node request: %s (%v)", r.Method, err)
@@ -54,7 +57,17 @@ func TestIntegrationAuthenticatedTransferWorkflow(t *testing.T) {
 			case "account_info":
 				reply = map[string]string{"frontier": frontier, "balance": "100", "representative": account}
 			case "account_balance":
-				reply = map[string]string{"balance": "100"}
+				reply = map[string]string{"balance": "100", "receivable": "40"}
+			case "receivable":
+				if req.Count == "2" && req.ConfirmedOnly == "true" && req.Source == "true" {
+					blocks := map[string]map[string]string{cursor: {"amount": "30"}}
+					if req.Offset == "0" {
+						blocks[frontier] = map[string]string{"amount": "10", "source": recipient}
+					} else if req.Offset != "1" {
+						t.Errorf("unexpected incoming offset %q", req.Offset)
+					}
+					reply = map[string]any{"blocks": blocks}
+				}
 			case "account_history":
 				if req.Count == "1" && req.Head == "" {
 					reply = blockchain.AccountHistory{Entries: []blockchain.AccountHistoryEntry{{Account: recipient, Hash: frontier, Amount: "15"}}, Offset: frontier}
@@ -149,13 +162,29 @@ func TestIntegrationAuthenticatedTransferWorkflow(t *testing.T) {
 	request(http.MethodPost, "/auth/refresh", "", http.StatusOK, nil)
 
 	var wallet struct {
-		Accounts []struct{ ID, Balance string }
+		Accounts []struct{ ID, Balance, Incoming, Total string }
 	}
 	request(http.MethodGet, "/wallet", "", http.StatusOK, &wallet)
-	if len(wallet.Accounts) != 1 || wallet.Accounts[0].ID != account || wallet.Accounts[0].Balance != "100" {
+	if len(wallet.Accounts) != 1 || wallet.Accounts[0].ID != account || wallet.Accounts[0].Balance != "100" || wallet.Accounts[0].Incoming != "40" || wallet.Accounts[0].Total != "140" {
 		t.Fatalf("wallet overview = %+v", wallet)
 	}
 	base := "/wallet/" + wallet.Accounts[0].ID
+	var incoming struct {
+		Account, Next string
+		Incoming      []blockchain.IncomingTransfer
+	}
+	request(http.MethodGet, base+"/incoming?count=101", "", http.StatusBadRequest, nil)
+	request(http.MethodGet, base+"/incoming?next=-1", "", http.StatusBadRequest, nil)
+	request(http.MethodGet, base+"/incoming?count=1", "", http.StatusOK, &incoming)
+	if incoming.Account != account || incoming.Next == "" || len(incoming.Incoming) != 1 || incoming.Incoming[0] != (blockchain.IncomingTransfer{Reference: frontier, Amount: "10", Sender: recipient}) {
+		t.Fatalf("first incoming page = %+v", incoming)
+	}
+	nextIncoming := incoming.Next
+	incoming.Incoming = nil
+	request(http.MethodGet, base+"/incoming?count=1&next="+url.QueryEscape(nextIncoming), "", http.StatusOK, &incoming)
+	if incoming.Next != "" || len(incoming.Incoming) != 1 || incoming.Incoming[0] != (blockchain.IncomingTransfer{Reference: cursor, Amount: "30"}) {
+		t.Fatalf("second incoming page = %+v", incoming)
+	}
 	type historyPage struct {
 		Account string
 		History []struct{ Account, Amount string }
@@ -172,6 +201,8 @@ func TestIntegrationAuthenticatedTransferWorkflow(t *testing.T) {
 		t.Fatalf("last history page = %+v", nextPage)
 	}
 
+	// Incoming funds must not cover a send that exceeds the spendable balance.
+	request(http.MethodPost, base+"/transfer/prepare", `{"recipient":"`+recipient+`","amount":"120"}`, http.StatusBadRequest, nil)
 	var template services.TransferTemplate
 	request(http.MethodPost, base+"/transfer/prepare", `{"recipient":"`+recipient+`","amount":"40"}`, http.StatusOK, &template)
 	if template.TransferID == "" || template.Block != unsigned || template.WorkRoot != frontier || template.WorkThreshold != "ffc0000000000000" || !template.ExpiresAt.After(time.Now()) || submissions.Load() != 0 {

@@ -26,7 +26,7 @@ const (
 	devGenesisBalance       = "340282366920938463463374607431768211455"
 	devBalanceAfterTransfer = "340282366920938463463374607431768211415"
 	sender                  = "nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
-	recipient               = "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"
+	recipient               = "nano_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs"
 	// Published development-network fixture key from network_params.cpp.
 	// Never send this to an external RPC endpoint.
 	devGenesisKey = "34F0A37AAD20F4A260F0A5B3CB3D7FB50673212263E58A380BC10474BB039CE4"
@@ -57,6 +57,17 @@ func TestLiveDevNodeWalletJourney(t *testing.T) {
 		return http.ErrUseLastResponse
 	}}
 	awaitDevNetwork(t, exit, client, endpoint)
+	// An isolated node needs a local dev representative to confirm blocks.
+	var votingWallet struct{ Wallet string }
+	if err := nodeRPC(t.Context(), client, endpoint, map[string]string{"action": "wallet_create"}, &votingWallet); err != nil {
+		t.Fatal(err)
+	}
+	var voter struct{ Account string }
+	if err := nodeRPC(t.Context(), client, endpoint, map[string]string{
+		"action": "wallet_add", "wallet": votingWallet.Wallet, "key": devGenesisKey, "work": "false",
+	}, &voter); err != nil || voter.Account != sender {
+		t.Fatalf("configure dev voter: account %q, error %v", voter.Account, err)
+	}
 
 	runWalletJourney(t, endpoint, func(block map[string]string, root, threshold string) (string, string, string) {
 		if threshold != "ffc0000000000000" {
@@ -94,6 +105,33 @@ func TestLiveDevNodeWalletJourney(t *testing.T) {
 		}
 		return signed.Block.Signature, work, signed.Hash
 	})
+}
+
+// Publish a claim directly on the test-owned node to check the read-side
+// accounting without implementing a wallet claim API in this step.
+func claimDevTransfer(t *testing.T, endpoint, source string) string {
+	t.Helper()
+	client := &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+	if err := requireDevNetwork(t.Context(), client, endpoint); err != nil {
+		t.Fatal(err)
+	}
+	const fixtureKey = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+	var signed struct{ Hash, Block string }
+	if err := nodeRPC(t.Context(), client, endpoint, map[string]string{
+		"action": "block_create", "type": "state", "key": fixtureKey,
+		"previous": strings.Repeat("0", 64), "representative": sender, "balance": "40",
+		"link": source, "difficulty": "ffc0000000000000",
+	}, &signed); err != nil {
+		t.Fatalf("create dev claim: %v", err)
+	}
+	var published struct{ Hash string }
+	if err := nodeRPC(t.Context(), client, endpoint, map[string]string{
+		"action": "process", "subtype": "receive", "block": signed.Block,
+	}, &published); err != nil || published.Hash == "" || published.Hash != signed.Hash {
+		t.Fatalf("publish dev claim: hash %q, error %v", published.Hash, err)
+	}
+	return published.Hash
 }
 
 func awaitDevNetwork(t *testing.T, exit <-chan error, client *http.Client, endpoint string) {

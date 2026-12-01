@@ -62,13 +62,31 @@ Returns the signed-in user's accounts and current raw balances. The current back
   "accounts": [
     {
       "id": "nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpi00000000",
-      "balance": "1234567890000000000000000000000"
+      "balance": "1234567890000000000000000000000",
+      "incoming": "40",
+      "total": "1234567890000000000000000000040"
     }
   ]
 }
 ```
 
-`accounts` is an array and may contain one or more accounts. These are Nano accounts, not node wallet containers. `id` is the public Nano account address (`nano_...`), suitable as the destination account for a send; it is not the internal WYRDCOIN user ID or a Nano node wallet ID. Both fields are strings. `balance` is the raw-unit amount reported by the Nano node.
+`accounts` is an array and may contain one or more accounts. These are Nano accounts, not node wallet containers. `id` is the public Nano account address (`nano_...`), suitable as the destination account for a send; it is not the internal WYRDCOIN user ID or a Nano node wallet ID. All fields are strings. `balance` is the confirmed spendable amount; `incoming` is the confirmed amount still available to claim, even for an unopened account whose `balance` is `"0"`. Both amounts are raw units from the same read. The server calculates `total` by adding them with exact integer arithmetic. Display `total` as total funds, but use only `balance` as the spendable amount. If either amount is unavailable, the read fails rather than treating an unknown amount as zero.
+
+## Incoming transfers
+
+`GET /wallet/{accountId}/incoming`
+
+Returns confirmed unclaimed transfers only, separately from transaction history. The caller must be signed in and own `accountId`; an unowned account returns `404 Not Found`. `count` defaults to 20 and must be between 1 and 100, and an invalid count or cursor returns `400 Bad Request`.
+
+```json
+{
+  "account": "<recipient account ID>",
+  "incoming": [{"reference": "<source transaction reference>", "sender": "<sender account ID>", "amount": "40"}],
+  "next": ""
+}
+```
+
+`sender` is omitted if unavailable; `amount` is a decimal string in raw units. An empty list is `[]`, not an error. Transfers are ordered by reference. Pass `next` back unchanged for the same account; an empty `next` means there is no further page. Pages reflect the current list, not a snapshot: restart from the first page after confirmations or claims change the list.
 
 ## Transaction history
 

@@ -81,9 +81,9 @@ func SetupRoutesWithEnrollment(authHandler *handlers.AuthHandler, walletHandler 
 		http.Error(w, "not configured", http.StatusServiceUnavailable)
 	})
 
-	var overview, history http.HandlerFunc
+	var overview, history, incoming http.HandlerFunc
 	if walletHandler != nil {
-		overview, history = walletHandler.Overview, walletHandler.History
+		overview, history, incoming = walletHandler.Overview, walletHandler.History, walletHandler.Incoming
 	}
 	registerWallet := func(path, method string, handler http.HandlerFunc, resolve func(http.Handler) http.Handler) {
 		register(path, func(w http.ResponseWriter, r *http.Request) {
@@ -132,6 +132,7 @@ func SetupRoutesWithEnrollment(authHandler *handlers.AuthHandler, walletHandler 
 	}
 	registerWallet("/wallet", http.MethodGet, overview, resolveWalletUser)
 	registerWallet("/wallet/{accountId}/history", http.MethodGet, history, resolveWalletUser)
+	registerWallet("/wallet/{accountId}/incoming", http.MethodGet, incoming, resolveWalletUser)
 	if enrollment != nil {
 		registerWallet("GET /wallet/enrollment", http.MethodGet, enrollment.ServeHTTP, resolveWalletUser)
 		registerWallet("POST /wallet/enrollment", http.MethodPost, enrollment.ServeHTTP, resolveWalletUser)

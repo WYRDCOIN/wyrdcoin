@@ -1,6 +1,7 @@
 import {apiRequest, sessionEvents} from './api.mjs';
 import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollment-client.mjs';
 import {createHistoryView} from './history.mjs';
+import {createIncomingView, readWalletFunds} from './incoming.mjs';
 import {setupPassphraseValidation} from './passphrase-validation.mjs';
 import {setupPassphraseVisibility} from './passphrase-visibility.mjs';
 import {createSendView} from './send.mjs';
@@ -16,6 +17,15 @@ const validatePassphrases = form ? setupPassphraseValidation(form) : null;
 const overview = document.querySelector('#wallet-overview');
 const walletAccount = document.querySelector('#wallet-account');
 const walletBalance = document.querySelector('#wallet-balance');
+const walletTotal = document.querySelector('#wallet-total');
+const walletIncoming = document.querySelector('#wallet-incoming');
+const incomingMore = document.querySelector('#incoming-more');
+const incomingView = incomingMore ? createIncomingView({
+  status: document.querySelector('#incoming-status'),
+  list: document.querySelector('#incoming-entries'),
+  more: incomingMore,
+}) : null;
+incomingMore?.addEventListener('click', incomingView.loadMore);
 const sendSection = document.querySelector('#wallet-send');
 const sendView = sendSection ? createSendView(sendSection, {refreshBalance}) : null;
 const historyLink = document.querySelector('#history-link');
@@ -34,6 +44,7 @@ function clearWallet() {
   if (setup) setup.hidden = true;
   if (overview) overview.hidden = true;
   historyView?.reset();
+  incomingView?.reset();
   sendView?.reset();
   if (historyLink) {
     historyLink.hidden = true;
@@ -56,18 +67,19 @@ function showSignedOut() {
 
 sessionEvents.addEventListener('signed-out', showSignedOut);
 
-function readAccountBalance(account, expectedId) {
-  if (account?.id !== expectedId || typeof account.balance !== 'string' || !/^\d+$/.test(account.balance)) {
-    throw new Error('Invalid wallet response.');
-  }
-  return account.balance;
+function renderFunds(account, expectedId) {
+  const {balance, incoming, total} = readWalletFunds(account, expectedId);
+  walletTotal.textContent = total;
+  walletBalance.textContent = balance;
+  walletIncoming.textContent = incoming;
+  return balance;
 }
 
 async function refreshBalance(accountId, signal) {
   const data = await apiRequest('/wallet', {signal});
   signal.throwIfAborted();
-  const balance = readAccountBalance(data?.accounts?.[0], accountId);
-  walletBalance.textContent = balance;
+  const balance = renderFunds(data?.accounts?.[0], accountId);
+  incomingView.setAccount(accountId);
   return balance;
 }
 
@@ -108,10 +120,10 @@ async function checkSession(setupMessage = '') {
         retry.hidden = false;
         return;
       }
-      const balance = readAccountBalance(account, enrollment.account_id);
+      const balance = renderFunds(account, enrollment.account_id);
       walletAccount.textContent = account.id;
       sendView.setAccount(account.id, balance);
-      walletBalance.textContent = balance;
+      incomingView.setAccount(account.id);
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
       overview.hidden = false;

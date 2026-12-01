@@ -52,6 +52,14 @@ func (f *walletNanoFixture) GetAccountBalance(_ context.Context, account string)
 	return f.balance, f.balanceErr
 }
 
+func (f *walletNanoFixture) GetAccountFunds(_ context.Context, _ string) (blockchain.AccountFunds, error) {
+	return blockchain.AccountFunds{Balance: "900719925474099312345", Incoming: "40"}, nil
+}
+
+func (f *walletNanoFixture) GetIncoming(context.Context, string, int, uint32) ([]blockchain.IncomingTransfer, error) {
+	return nil, nil
+}
+
 func (f *walletNanoFixture) GetAccountHistory(_ context.Context, account string, count int, offset string) (*blockchain.AccountHistory, error) {
 	f.gotAccount, f.gotCount, f.gotOffset = account, count, offset
 	return f.history, f.historyErr
@@ -130,6 +138,15 @@ func TestWalletServiceGetTransactionHistory(t *testing.T) {
 	}
 	if nano.gotAccount != "nano_test_account" || nano.gotCount != 10 || nano.gotOffset != "cursor" {
 		t.Errorf("GetTransactionHistory() requested account/count/offset = %q/%d/%q", nano.gotAccount, nano.gotCount, nano.gotOffset)
+	}
+}
+
+func TestWalletServiceGetWalletFundsAddsExactly(t *testing.T) {
+	service, user, _, _ := newWalletServiceTestFixture(t)
+	funds, err := service.GetWalletFunds(t.Context(), user.ID)
+	want := WalletFunds{ID: user.NanoAccount, Balance: "900719925474099312345", Incoming: "40", Total: "900719925474099312385"}
+	if err != nil || funds != want {
+		t.Fatalf("wallet funds = %+v, %v; want %+v", funds, err, want)
 	}
 }
 
