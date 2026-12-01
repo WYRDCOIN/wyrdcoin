@@ -9,14 +9,14 @@ as send payments.
 
 The backend needs a running `nano_node` with RPC enabled. If you haven't checked out the node source, run `git submodule update --init --recursive node/nano-node` from the repository root. Follow the [Nano node build instructions](https://docs.nano.org/integration-guides/build-options/) using the bundled source in `node/nano-node`. The command below assumes the built binary is at `node/nano-node/nano_node`.
 
-From the repository root, start the node in a separate terminal and leave it running:
+Rebuild the bundled node before using `wyrd_` addresses; an upstream or pre-fork binary is not compatible. From the repository root, start the node with a fresh dev data directory and leave it running:
 
 ```sh
 cd node
-./nano-node/nano_node --data_path ./nano_data/dev --network dev --daemon --config rpc.enable=true
+./nano-node/nano_node --data_path ./nano_data/wyrd-dev --network dev --daemon --config rpc.enable=true
 ```
 
-Set `NANO_RPC_URL` for the dev node in `backend/.env`; see the comments in [`.env.example`](.env.example).
+Set `NANO_RPC_URL` for the dev node and a fresh `DATABASE_DSN` (e.g. `wyrd-dev.db`) in `backend/.env`; see [`.env.example`](.env.example). Do not reuse a database with pre-fork wallet enrollments. See the [network fork notes](../docs/NETWORK_FORK.md).
 
 ### Start the backend
 

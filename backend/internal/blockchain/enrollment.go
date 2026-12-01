@@ -13,15 +13,14 @@ const enrollmentDomain = "wyrdcoin:wallet-enrollment:v1\x00"
 // VerifyEnrollmentProof verifies a detached proof for a canonical account ID.
 // It never verifies a bare ledger hash: the challenge has its own fixed domain.
 func VerifyEnrollmentProof(accountID string, challenge, signature []byte) bool {
-	if len(challenge) != 32 || len(signature) != 64 || !strings.HasPrefix(accountID, "nano_") ||
-		accountID != strings.ToLower(accountID) || accountID != strings.TrimSpace(accountID) || ValidateAccountAddress(accountID) != nil {
+	if len(challenge) != 32 || len(signature) != 64 ||
+		accountID != strings.ToLower(accountID) || accountID != strings.TrimSpace(accountID) {
 		return false
 	}
-	decoded, err := decodeNanoBase32(accountID[len("nano_"):])
+	publicKey, err := AccountPublicKey(accountID)
 	if err != nil {
 		return false
 	}
-	publicKey := decoded[:32]
 	public, err := new(edwards25519.Point).SetBytes(publicKey)
 	if err != nil || !bytes.Equal(public.Bytes(), publicKey) || public.Equal(edwards25519.NewIdentityPoint()) == 1 {
 		return false

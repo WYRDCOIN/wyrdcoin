@@ -15,7 +15,7 @@ import (
 	"github.com/wyrdcoin/backend/internal/models"
 )
 
-const validTransferRecipient = "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"
+const validTransferRecipient = "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"
 
 type transferNanoFixture struct {
 	balance       string

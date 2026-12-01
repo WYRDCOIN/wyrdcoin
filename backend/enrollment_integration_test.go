@@ -123,7 +123,7 @@ func TestIntegrationWalletEnrollment(t *testing.T) {
 	// using the test key 0..31 and 32 challenge bytes set to 0x42.
 	challenge := bytes.Repeat([]byte{0x42}, 32)
 	request := services.EnrollmentRequest{
-		AccountID: "nano_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs",
+		AccountID: "wyrd_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs",
 		Challenge: base64.StdEncoding.EncodeToString(challenge),
 		Proof:     "KX4XVE036FfbOa2+S4ucGfStpWXfBaLdd0BFt3wGOJFLE/xfsSnBWEXAIKlq6xqzPpWycjINmU8qwqaiKqxNAQ==",
 		EncryptedKey: services.EncryptedWalletKey{

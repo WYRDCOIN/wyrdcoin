@@ -47,7 +47,7 @@ In a second shell, set `dev_dir` to the path printed above and `discord_id` to t
 ```sh
 dev_dir=/tmp/REPLACE_WITH_PRINTED_DIRECTORY
 discord_id=REPLACE_WITH_TEST_DISCORD_ID
-account=nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo
+account=wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo
 
 case "$discord_id" in
   ''|*[!0-9]*) printf 'Use the numeric ID from /api/auth/me.\n' >&2 ;;

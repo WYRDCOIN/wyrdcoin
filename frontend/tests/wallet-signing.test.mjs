@@ -7,7 +7,7 @@ import {block, review, key, hash, signature} from './transfer-fixture.mjs';
 const fromHex = hex => new Uint8Array(Buffer.from(hex, 'hex'));
 // Public values from the bundled dev node's --key_expand for the synthetic key.
 const publicKey = fromHex('F65333FA6303B6A23DEFD7DE2AF8AA461CB047CCBF12D4EDD29EF3B1EBA6706B');
-const accountId = 'nano_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs';
+const accountId = 'wyrd_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs';
 
 test('derives the same public key and account ID as the bundled node', () => {
   assert.deepEqual(getPublicKey(key), publicKey);
@@ -47,9 +47,12 @@ test('signs the same reviewed block hash as the bundled node, without changing f
   for (const signed of [signature, actual]) {
     assert.equal(verify(fromHex(signed), fromHex(hash), publicKey), true);
   }
-  const legacyRecipient = block.link_as_account.replace('nano_', 'xrb_');
-  assert.equal(signReviewedTransfer(key, {...block, link_as_account: legacyRecipient}, block.previous,
-    {...review, recipient: legacyRecipient, amount: `00${review.amount}`}), actual);
+  assert.equal(signReviewedTransfer(key, block, block.previous, {...review, amount: `00${review.amount}`}), actual);
+  for (const prefix of ['nano_', 'xrb_']) {
+    const legacyRecipient = block.link_as_account.replace('wyrd_', prefix);
+    assert.throws(() => signReviewedTransfer(key, {...block, link_as_account: legacyRecipient}, block.previous,
+      {...review, recipient: legacyRecipient}), /Invalid transfer account/);
+  }
 });
 
 test('refuses wrong keys, mismatched review details and ambiguous or malformed blocks', () => {

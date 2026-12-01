@@ -43,7 +43,7 @@ func TestLocalNodeHealthCheck(t *testing.T) {
 func TestLocalNodeReadOnlyClient(t *testing.T) {
 	// The bundled dev network always has this public genesis account. Use
 	// its open block rather than assuming the account has no later activity.
-	const devGenesisAccount = "nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
+	const devGenesisAccount = "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
 	service, _ := localNodeService(t)
 	client := service.Client()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -64,9 +64,7 @@ func TestLocalNodeReadOnlyClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read genesis block: %v", err)
 	}
-	// Older nodes may return the legacy xrb_ prefix for the same account.
-	account := strings.Replace(block.Account, "xrb_", "nano_", 1)
-	if block.Type != "open" || account != devGenesisAccount {
+	if block.Type != "open" || block.Account != devGenesisAccount {
 		t.Fatalf("genesis block type/account = %q/%q", block.Type, block.Account)
 	}
 }

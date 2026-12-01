@@ -232,7 +232,7 @@ func TestTransferRoutesRequireAuthAndDispatch(t *testing.T) {
 	mux := SetupRoutesWithTransfers(nil, nil, handlers.NewTransferHandler(routeTransferOperations{}), sessions, routeWalletUsers{})
 	preparePath := "/wallet/nano_route/transfer/prepare"
 	submitPath := "/wallet/nano_route/transfer"
-	prepareBody := `{"recipient":"nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3","amount":"1"}`
+	prepareBody := `{"recipient":"wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3","amount":"1"}`
 	for _, tc := range []struct{ path, body string }{{preparePath, prepareBody}, {submitPath, `{"transfer_id":"prepared-id","signature":"sig","work":"work"}`}} {
 		unauthorized := httptest.NewRecorder()
 		mux.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body)))

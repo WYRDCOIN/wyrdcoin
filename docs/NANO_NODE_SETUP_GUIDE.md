@@ -1,6 +1,6 @@
-# Nano Node Local Setup Guide
+# WYRDCOIN Node Local Setup Guide
 
-This guide provides practical commands for setting up a local Nano node to test transactions.
+Build the bundled node, not an upstream Nano binary. Use only `--network dev` with a fresh data directory; see [network fork status](NETWORK_FORK.md). For the wallet backend's dev setup, follow [backend/README.md](../backend/README.md).
 
 ## Prerequisites
 
@@ -22,11 +22,7 @@ mkdir -p ~/nano_data/dev
 nano_node --initialize --data_path ~/nano_data/dev --network dev
 ```
 
-**Network Options:**
-- `live` - Live network (genesis: `991CF190094C00F0B68E2E5F75F6BEE95A2E0BD93CEAA4A6734DB9F19B728948`)
-- `beta` - Beta network (genesis: `E1227CF974C1455A8B630433D94F3DDBF495EEAC9ADD2481A4A1D90A0D00F488`)
-- `test` - Test network (genesis: `B1D60C0B886B57401EF5A1DAA04340E53726AA6F4D706C085706F31BBD100CEE`)
-- `dev` - Development network (recommended for testing)
+`dev` is the only supported daemon network until WYRDCOIN has its own production genesis and signers.
 
 ### 2. Start the RPC Daemon
 

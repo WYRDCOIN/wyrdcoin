@@ -4,10 +4,9 @@ import "testing"
 
 func TestValidateAccountAddress(t *testing.T) {
 	addresses := []string{
-		"nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
-		"xrb_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
-		"nano_1111111111111111111111111111111111111111111111111111hifc8npp",
-		"nano_18gmu6engqhgtjnppqam181o5nfhj4sdtgyhy36dan3jr9spt84rzwmktafc",
+		"wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
+		"wyrd_1111111111111111111111111111111111111111111111111111hifc8npp",
+		"wyrd_18gmu6engqhgtjnppqam181o5nfhj4sdtgyhy36dan3jr9spt84rzwmktafc",
 	}
 	for _, address := range addresses {
 		if err := ValidateAccountAddress(address); err != nil {
@@ -17,9 +16,9 @@ func TestValidateAccountAddress(t *testing.T) {
 }
 
 func TestValidateAccountAddressRejectsInvalidInput(t *testing.T) {
-	valid := "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"
+	valid := "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"
 
-	for _, address := range []string{"", "nano_invalid", "ban_" + valid[5:], "nano_4" + valid[6:], valid[:len(valid)-1] + "4", "nano_" + "0" + valid[6:]} {
+	for _, address := range []string{"", "wyrd_invalid", "nano_" + valid[5:], "xrb_" + valid[5:], "wyrd_4" + valid[6:], valid[:len(valid)-1] + "4", "wyrd_0" + valid[6:]} {
 		if err := ValidateAccountAddress(address); err == nil {
 			t.Errorf("ValidateAccountAddress(%q) error = nil, want error", address)
 		}

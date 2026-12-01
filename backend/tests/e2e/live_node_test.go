@@ -25,8 +25,8 @@ const (
 	devGenesisHash          = "04270D7F11C4B2B472F2854C5A59F2A7E84226CE9ED799DE75744BD7D85FC9D9"
 	devGenesisBalance       = "340282366920938463463374607431768211455"
 	devBalanceAfterTransfer = "340282366920938463463374607431768211415"
-	sender                  = "nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
-	recipient               = "nano_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs"
+	sender                  = "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
+	recipient               = "wyrd_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs"
 	// Published development-network fixture key from network_params.cpp.
 	// Never send this to an external RPC endpoint.
 	devGenesisKey = "34F0A37AAD20F4A260F0A5B3CB3D7FB50673212263E58A380BC10474BB039CE4"

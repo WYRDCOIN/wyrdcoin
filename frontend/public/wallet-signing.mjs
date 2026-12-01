@@ -43,11 +43,11 @@ function encodeAccountBase32(bytes, length) {
 
 function encodeAccount(publicKey) {
   const checksum = blake2b(publicKey, {dkLen: 5}).reverse();
-  return `nano_${encodeAccountBase32(publicKey, 52)}${encodeAccountBase32(checksum, 8)}`;
+  return `wyrd_${encodeAccountBase32(publicKey, 52)}${encodeAccountBase32(checksum, 8)}`;
 }
 
 function decodeAccount(account) {
-  if (typeof account !== 'string' || !/^(nano_|xrb_)[13][13456789abcdefghijkmnopqrstuwxyz]{59}$/.test(account)) {
+  if (typeof account !== 'string' || !/^wyrd_[13][13456789abcdefghijkmnopqrstuwxyz]{59}$/.test(account)) {
     throw new TransferSigningError('invalid-template', 'Invalid transfer account.');
   }
   const payload = account.slice(account.indexOf('_') + 1);
@@ -56,7 +56,7 @@ function decodeAccount(account) {
     value = (value << 5n) | BigInt(ACCOUNT_ALPHABET.indexOf(character));
   }
   const publicKey = bigEndian(value, KEY_BYTES);
-  if (encodeAccount(publicKey) !== `nano_${payload}`) {
+  if (encodeAccount(publicKey) !== account) {
     throw new TransferSigningError('invalid-template', 'Invalid transfer account checksum.');
   }
   return publicKey;

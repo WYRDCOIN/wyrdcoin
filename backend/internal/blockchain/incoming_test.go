@@ -11,7 +11,7 @@ import (
 )
 
 func TestGetClaimableAmount(t *testing.T) {
-	const account = "nano_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs"
+	const account = "wyrd_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs"
 	const amount = "9007199254740993"
 	reference := strings.Repeat("A", 64)
 	for _, tt := range []struct {

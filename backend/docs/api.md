@@ -2,11 +2,9 @@
 
 This document records the public HTTP and JSON contract for the WYRDCOIN backend. Treat field names, types, pagination behavior, and status codes as compatibility-sensitive. Update this document and corresponding tests when making an intentional API change.
 
-## Nano terminology and identifiers
+## Wallet and account identifiers
 
-Nano distinguishes a **wallet** (a key store managed by the node's built-in wallet RPC) from an **account** (a public Nano address derived from a key). A wallet may manage multiple accounts; transactions are sent to an account address, not a node wallet ID or WYRDCOIN database ID. The built-in node wallet RPC is intended for development/testing, not production key management. This application currently associates one Nano account address with each WYRDCOIN user, but the API represents that account inside an `accounts` array so clients can support multiple accounts per user without a response-shape redesign. Every `id` exposed in that array is the Nano account address usable as a recipient for a transfer.
-
-The current configured address is `users.nano_account`. Do not expose Nano private keys, seeds, node wallet IDs, or internal database IDs in wallet responses.
+An **account** is a public WYRDCOIN address derived from a signing key. A wallet currently manages one account, but the API uses an `accounts` array to allow multiple accounts later. Send funds to an account address, not a user ID. Wallet responses do not expose private keys, seeds, node wallet IDs, or internal database IDs.
 
 ## Conventions
 
@@ -16,7 +14,7 @@ The current configured address is `users.nano_account`. Do not expose Nano priva
 - Authenticated routes require the `wyrdcoin_session` HttpOnly cookie. The browser sends it automatically on same-origin requests. The API does not accept bearer headers for WYRDCOIN sessions.
 - Browser clients should use same-origin URLs. Cross-origin cookie-authenticated writes are rejected with `403 Forbidden`. If using a reverse proxy, preserve the public `Host` header for browsers that send `Origin` but not `Sec-Fetch-Site`.
 - The API does not return internal database IDs unless explicitly documented.
-- Nano amounts and balances are decimal strings in raw units. Clients should preserve them as strings; converting to JavaScript numbers can lose precision. Account addresses (Nano `nano_...` values) are the public identifiers used to receive/send funds.
+- Amounts and balances are decimal strings in raw units. Clients should preserve them as strings; converting to JavaScript numbers can lose precision. Account addresses start with `wyrd_` and are the public identifiers used to receive and send funds.
 - Error response shape is `{ "message": "..." }`. Unknown/internal errors return a generic message rather than exposing implementation details.
 
 ## Discord sign-in
@@ -35,13 +33,13 @@ Enrollment returns `204` after consuming the challenge and saving the public acc
 
 ## Health check
 
-`GET /health` is unauthenticated. It pings SQLite and calls Nano's read-only `version` RPC in parallel with a shared two-second timeout. Both dependencies must pass for `200 OK`:
+`GET /health` is unauthenticated. It pings SQLite and checks the ledger node in parallel with a shared two-second timeout. Both dependencies must pass for `200 OK`:
 
 ```json
 {"status":"ok","database":"ok","node":"ok"}
 ```
 
-If either check fails or times out, the endpoint returns `503 Service Unavailable`. For example, if Nano is unreachable:
+If either check fails or times out, the endpoint returns `503 Service Unavailable`. For example, if the node is unreachable:
 
 ```json
 {"status":"unavailable","database":"ok","node":"unavailable"}
@@ -61,7 +59,7 @@ Returns the signed-in user's accounts and current raw balances. The current back
 {
   "accounts": [
     {
-      "id": "nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpi00000000",
+      "id": "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo",
       "balance": "1234567890000000000000000000000",
       "incoming": "40",
       "total": "1234567890000000000000000000040"
@@ -70,7 +68,7 @@ Returns the signed-in user's accounts and current raw balances. The current back
 }
 ```
 
-`accounts` is an array and may contain one or more accounts. These are Nano accounts, not node wallet containers. `id` is the public Nano account address (`nano_...`), suitable as the destination account for a send; it is not the internal WYRDCOIN user ID or a Nano node wallet ID. All fields are strings. `balance` is the confirmed spendable amount; `incoming` is the confirmed amount still available to claim, even for an unopened account whose `balance` is `"0"`. Both amounts are raw units from the same read. The server calculates `total` by adding them with exact integer arithmetic. Display `total` as total funds, but use only `balance` as the spendable amount. If either amount is unavailable, the read fails rather than treating an unknown amount as zero.
+`accounts` is an array and may contain one or more accounts. `id` is the public WYRDCOIN account address (`wyrd_...`), suitable as the destination for a send; it is not a user ID. All fields are strings. `balance` is the confirmed spendable amount; `incoming` is the confirmed amount still available to claim, even for an unopened account whose `balance` is `"0"`. Both amounts are raw units from the same read. The server calculates `total` by adding them with exact integer arithmetic. Display `total` as total funds, but use only `balance` as the spendable amount. If either amount is unavailable, the read fails rather than treating an unknown amount as zero.
 
 ## Incoming transfers
 
@@ -129,10 +127,10 @@ Nano's `account_history` RPC returns newest-to-oldest entries and a `previous` b
 
 ```json
 {
-  "account": "nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpi00000000",
+  "account": "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo",
   "history": [
     {
-      "account": "nano_...",
+      "account": "wyrd_...",
       "amount": "1000000000000000000000000000000",
       "timestamp": "1710000000",
       "confirmed": "true"
@@ -142,7 +140,7 @@ Nano's `account_history` RPC returns newest-to-oldest entries and a `previous` b
 }
 ```
 
-`account` at the top level is the public Nano address whose history is shown. Each history entry contains only `account` (the counterparty account), `amount` (raw units), `timestamp` (Nano's local block timestamp as a Unix-seconds string), and `confirmed` (a string boolean supplied by the node; it may be empty on older node versions). An empty page is represented by `"history": []`. Nano's `type` and `subtype` are not included: they often duplicate send/receive classification, and direction can be inferred from the viewed account and whether that entry's account is the counterparty; we can add an explicit direction later if the UI needs it. `next` is Nano's block-hash cursor for continuing toward older history, exposed with conventional forward-pagination naming; it is empty when there is no additional page. The cursor is an inclusive Nano `head`, but the API removes that boundary block from the following page because it was already present on the preceding page. Response fields and types are compatibility-sensitive.
+`account` at the top level is the public WYRDCOIN address whose history is shown. Each history entry contains only `account` (the counterparty account), `amount` (raw units), `timestamp` (Nano's local block timestamp as a Unix-seconds string), and `confirmed` (a string boolean supplied by the node; it may be empty on older node versions). An empty page is represented by `"history": []`. Nano's `type` and `subtype` are not included: they often duplicate send/receive classification, and direction can be inferred from the viewed account and whether that entry's account is the counterparty; we can add an explicit direction later if the UI needs it. `next` is Nano's block-hash cursor for continuing toward older history, exposed with conventional forward-pagination naming; it is empty when there is no additional page. The cursor is an inclusive Nano `head`, but the API removes that boundary block from the following page because it was already present on the preceding page. Response fields and types are compatibility-sensitive.
 
 ## Errors
 
@@ -171,18 +169,18 @@ Transfers use two API calls. Signing and work generation happen locally in the w
 
 `POST /wallet/{accountId}/transfer/prepare`
 
-The authenticated caller submits the intended recipient and amount. `accountId` must be the public Nano address returned by `GET /wallet` and owned by the caller. The server validates the recipient and amount, checks the current on-chain balance, captures the account frontier and representative, computes the post-send balance, and stores a short-lived transfer intent. The response contains the opaque transfer ID and unsigned Nano state block fields. The client computes work for `work_root` using `work_threshold` and signs the block locally.
+The authenticated caller submits the intended recipient and amount. `accountId` must be the public WYRDCOIN address returned by `GET /wallet` and owned by the caller. The server validates the recipient and amount, checks the current on-chain balance, captures the account frontier and representative, computes the post-send balance, and stores a short-lived transfer intent. The response contains the opaque transfer ID and unsigned Nano state block fields. The client computes work for `work_root` using `work_threshold` and signs the block locally.
 
 #### Request
 
 ```json
 {
-  "recipient": "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
+  "recipient": "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
   "amount": "1000000000000000000000000000000"
 }
 ```
 
-`amount` is a positive decimal integer in raw Nano units.
+`amount` is a positive decimal integer in raw units.
 
 #### Success — `200 OK`
 
@@ -194,11 +192,11 @@ The authenticated caller submits the intended recipient and amount. `accountId` 
   "work_threshold": "ffc0000000000000",
   "block": {
     "type": "state",
-    "account": "nano_...",
+    "account": "wyrd_...",
     "previous": "previous-block-hash",
-    "representative": "nano_...",
+    "representative": "wyrd_...",
     "balance": "9000000000000000000000000000000",
-    "link_as_account": "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
+    "link_as_account": "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
     "subtype": "send"
   }
 }

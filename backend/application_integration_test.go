@@ -24,8 +24,8 @@ import (
 func TestIntegrationAuthenticatedTransferWorkflow(t *testing.T) {
 	setTestEnv(t)
 	const (
-		account   = "nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
-		recipient = "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"
+		account   = "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
+		recipient = "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"
 	)
 	frontier, cursor, hash := strings.Repeat("A", 64), strings.Repeat("B", 64), strings.Repeat("C", 64)
 	signature, work := strings.Repeat("DE", 64), strings.Repeat("01", 8)

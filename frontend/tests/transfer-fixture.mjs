@@ -4,11 +4,11 @@ export const key = Uint8Array.from({length: 32}, (_, i) => i);
 export const block = Object.freeze({
   type: 'state',
   subtype: 'send',
-  account: 'nano_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs',
+  account: 'wyrd_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs',
   previous: '04270D7F11C4B2B472F2854C5A59F2A7E84226CE9ED799DE75744BD7D85FC9D9',
-  representative: 'nano_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs',
+  representative: 'wyrd_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs',
   balance: '1234567890000000000000000000000',
-  link_as_account: 'nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3',
+  link_as_account: 'wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3',
 });
 export const review = Object.freeze({
   accountId: block.account,

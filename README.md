@@ -1,6 +1,6 @@
 # WYRDCOIN - Weird Girl City Coin
 
-A fun, community-driven crypto coin project built on the Nano blockchain for a community of weird girls!
+A fun, community-driven crypto coin project for a community of weird girls! WYRDCOIN uses a fork of the Nano node, not the Nano network. See the [network fork status and launch checklist](docs/NETWORK_FORK.md).
 
 ## Overview
 

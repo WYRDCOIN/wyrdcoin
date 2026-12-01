@@ -11,11 +11,11 @@ import sys
 import time
 
 
-GENESIS_ACCOUNT = "nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
+GENESIS_ACCOUNT = "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
 GENESIS_HASH = "04270D7F11C4B2B472F2854C5A59F2A7E84226CE9ED799DE75744BD7D85FC9D9"
 MAX_AMOUNT = (1 << 128) - 1
 HASH = re.compile(r"[0-9a-fA-F]{64}")
-ACCOUNT = re.compile(r"(?:nano_|xrb_)[13][13456789abcdefghijkmnopqrstuwxyz]{59}")
+ACCOUNT = re.compile(r"wyrd_[13][13456789abcdefghijkmnopqrstuwxyz]{59}")
 
 
 class RPCRejected(ValueError):
@@ -130,8 +130,6 @@ def raw_amount(value):
 
 def send(host, port, target, amount):
     require_dev_node(host, port)
-    # Normalize the legacy prefix so we can compare the returned destination.
-    target = "nano_" + target.split("_", 1)[1]
     if rpc(host, port, "validate_account_number", account=target).get("valid") != "1":
         raise ValueError("invalid target account checksum")
 

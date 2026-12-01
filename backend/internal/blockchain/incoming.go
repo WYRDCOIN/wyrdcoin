@@ -37,11 +37,7 @@ func (c *Client) GetClaimableAmount(ctx context.Context, account, reference stri
 	if err != nil {
 		return "", fmt.Errorf("read incoming source: %w", err)
 	}
-	canonical := strings.ToLower(account)
-	if strings.HasPrefix(canonical, "xrb_") {
-		canonical = "nano_" + strings.TrimPrefix(canonical, "xrb_")
-	}
-	if info.LinkedAccount != canonical {
+	if info.LinkedAccount != strings.ToLower(account) {
 		return "", ErrIncomingUnavailable
 	}
 	// This RPC checks that the block is a send, the destination's pending
