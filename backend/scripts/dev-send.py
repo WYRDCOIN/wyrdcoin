@@ -173,7 +173,8 @@ def main():
     parser.add_argument("target", help="recipient account ID")
     parser.add_argument("amount", help="positive whole number in raw units")
     parser.add_argument("--rpc-host", choices=("::1", "127.0.0.1"), default="::1")
-    parser.add_argument("--rpc-port", type=int, default=45001)
+    parser.add_argument("--rpc-port", type=int, default=45000,
+                        help="dev node RPC port (default: %(default)s)")
     args = parser.parse_args()
     if not 1 <= args.rpc_port <= 65535:
         parser.error("RPC port must be between 1 and 65535")
