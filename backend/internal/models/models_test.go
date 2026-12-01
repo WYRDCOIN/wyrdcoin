@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -29,6 +30,41 @@ func TestUserJSONRoundTrip(t *testing.T) {
 	}
 	if got != want {
 		t.Errorf("user round trip mismatch:\n got: %#v\nwant: %#v", got, want)
+	}
+}
+
+func TestDiscordUserJSONRoundTrip(t *testing.T) {
+	createdAt := time.Date(2025, time.April, 5, 6, 7, 8, 0, time.UTC)
+	want := DiscordUser{
+		DiscordID:    "discord-456",
+		Username:     "wyrd",
+
+		Verified:     true,
+		CreatedAt:    createdAt,
+		SessionToken: "sensitive-session-token",
+		TokenExpiry:  createdAt.Add(time.Hour),
+	}
+
+	data, err := json.Marshal(want)
+	if err != nil {
+		t.Fatalf("marshal Discord user: %v", err)
+	}
+	if strings.Contains(string(data), want.SessionToken) {
+		t.Error("marshaled Discord user exposes its session token")
+	}
+	if strings.Contains(string(data), "token_expiry") {
+		t.Error("marshaled Discord user exposes its token expiry")
+	}
+
+	var got DiscordUser
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("unmarshal Discord user: %v", err)
+	}
+	if got.DiscordID != want.DiscordID || got.Username != want.Username || got.Verified != want.Verified || !got.CreatedAt.Equal(want.CreatedAt) {
+		t.Errorf("Discord user profile round trip mismatch:\n got: %#v\nwant: %#v", got, want)
+	}
+	if got.SessionToken != "" || !got.TokenExpiry.IsZero() {
+		t.Errorf("Discord user credentials should not be restored from JSON: got session=%q expiry=%v", got.SessionToken, got.TokenExpiry)
 	}
 }
 

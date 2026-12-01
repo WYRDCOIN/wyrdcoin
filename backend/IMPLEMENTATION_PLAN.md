@@ -221,10 +221,10 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 - [x] Add http-client for Discord API
 
 ### Step 3.2: Create Auth Models
-- [ ] Create `internal/models/discord_user.go` with:
+- [x] Create `internal/models/discord_user.go` with:
   - DiscordID, Username, Avatar, Verified, CreatedAt
   - Session token fields (sessionToken, tokenExpiry)
-- [ ] Create test for Discord user models
+- [x] Create test for Discord user models
 
 ### Step 3.3: Implement OAuth Flow
 - [ ] Create `internal/auth/oauth.go` with:
