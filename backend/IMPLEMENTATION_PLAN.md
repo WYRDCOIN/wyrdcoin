@@ -181,19 +181,19 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Create tests for transaction functions
 
 ### Step 2.4: Add Work Generation
-- [ ] Create `internal/blockchain/work.go` with:
+- [x] Create `internal/blockchain/work.go` with:
   - GenerateWork function
   - Validate work hash
   - Work timeout configuration
-- [ ] Create tests for work generation
+- [x] Create tests for work generation
 
 ### Step 2.5: Create Blockchain Service
-- [ ] Create `internal/blockchain/service.go` with:
+- [x] Create `internal/blockchain/service.go` with:
   - Service initialization
   - Connection management
   - Error handling
   - Health check function
-- [ ] Create test for blockchain service
+- [x] Create test for blockchain service
 
 ---
 
