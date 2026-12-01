@@ -297,11 +297,11 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 ## Phase 5: API Endpoints - Wallet
 
 ### Step 5.1: Create Wallet Service
-- [ ] Create `internal/services/wallet_service.go` with:
+- [x] Create `internal/services/wallet_service.go` with:
   - GetBalance
   - GetTransactionHistory
   - GetWalletInfo
-- [ ] Create tests for wallet service
+- [x] Create tests for wallet service
 
 ### Step 5.2: Implement Balance Handler
 - [ ] Create `handlers/wallet_handler.go` with:
