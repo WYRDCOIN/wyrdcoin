@@ -18,7 +18,7 @@ func TestUpCreatesSchemaAndIsIdempotent(t *testing.T) {
 		t.Fatalf("second Up() error = %v", err)
 	}
 
-	for _, table := range []string{"users", "wallets", "transactions", "auth_sessions", "transfer_intents", "wallet_enrollment_challenges", "wallet_key_backups", "claim_intents", "schema_migrations"} {
+	for _, table := range []string{"users", "wallets", "transactions", "auth_sessions", "transfer_intents", "wallet_enrollment_challenges", "wallet_key_backups", "claim_intents", "wallet_preferences", "schema_migrations"} {
 		var count int
 		err := database.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&count)
 		if err != nil {
@@ -61,6 +61,10 @@ func TestDownRollsBackLatestMigration(t *testing.T) {
 	if err := Up(database); err != nil {
 		t.Fatalf("Up() error = %v", err)
 	}
+	if err := Down(database); err != nil {
+		t.Fatalf("Down() wallet preference migration error = %v", err)
+	}
+	assertTableAbsence(t, database, "wallet_preferences")
 	if err := Down(database); err != nil {
 		t.Fatalf("Down() claim intent migration error = %v", err)
 	}

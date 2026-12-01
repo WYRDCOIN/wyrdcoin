@@ -62,6 +62,26 @@ func TestIntegrationWalletEnrollment(t *testing.T) {
 		}
 		return w
 	}
+	const preferencesPath = "/wallet/preferences"
+	getPreference := func(cookie *http.Cookie, want string) {
+		t.Helper()
+		response := testRequest(http.MethodGet, preferencesPath, "", cookie, "", http.StatusOK)
+		if got := strings.TrimSpace(response.Body.String()); got != want {
+			t.Fatalf("wallet preference = %s, want %s", got, want)
+		}
+	}
+	testRequest(http.MethodGet, preferencesPath, "", nil, "", http.StatusUnauthorized)
+	testRequest(http.MethodPut, preferencesPath, "https://other.test", cookie, `{"auto_claim":true}`, http.StatusForbidden)
+	for _, invalid := range []string{`{}`, `{"auto_claim":null}`, `{"auto_claim":"yes"}`, `{"auto_claim":true,"user_id":7}`} {
+		testRequest(http.MethodPut, preferencesPath, "https://wallet.test", cookie, invalid, http.StatusBadRequest)
+	}
+	getPreference(cookie, `{"auto_claim":false}`)
+	testRequest(http.MethodPut, preferencesPath, "https://wallet.test", cookie, `{"auto_claim":true}`, http.StatusNoContent)
+	getPreference(cookie, `{"auto_claim":true}`)
+	getPreference(otherCookie, `{"auto_claim":false}`)
+	testRequest(http.MethodPut, preferencesPath, "https://wallet.test", cookie, `{"auto_claim":false}`, http.StatusNoContent)
+	getPreference(cookie, `{"auto_claim":false}`)
+
 	getStatus := func(cookie *http.Cookie) services.EnrollmentStatus {
 		t.Helper()
 		w := testRequest(http.MethodGet, path, "", cookie, "", http.StatusOK)

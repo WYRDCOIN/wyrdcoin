@@ -137,6 +137,8 @@ func SetupRoutesWithEnrollment(authHandler *handlers.AuthHandler, walletHandler 
 		registerWallet("GET /wallet/enrollment", http.MethodGet, enrollment.ServeHTTP, resolveWalletUser)
 		registerWallet("POST /wallet/enrollment", http.MethodPost, enrollment.ServeHTTP, resolveWalletUser)
 		registerWallet("/wallet/enrollment/challenge", http.MethodPost, enrollment.Challenge, resolveWalletUser)
+		registerWallet("GET /wallet/preferences", http.MethodGet, enrollment.Preferences, resolveWalletUser)
+		registerWallet("PUT /wallet/preferences", http.MethodPut, enrollment.Preferences, resolveWalletUser)
 	}
 	var transfer, prepareTransfer, prepareClaim, submitClaim http.HandlerFunc
 	if transferHandler != nil {

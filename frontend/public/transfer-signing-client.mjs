@@ -33,3 +33,42 @@ export function signTransferLocally(request, signal) {
     }
   });
 }
+
+// This channel permits only one outstanding request and never returns key data.
+export function createClaimSigner(signal) {
+  signal.throwIfAborted();
+  const worker = new Worker(new URL('./transfer-signing-worker.mjs', import.meta.url), {type: 'module'});
+  let pending, closed;
+  function close(code = 'session-locked') {
+    if (closed) return;
+    closed = true;
+    worker.terminate();
+    signal.removeEventListener('abort', abort);
+    pending?.reject(new TransferSigningError(code, 'Local signing session closed.'));
+    pending = undefined;
+  }
+  const abort = () => close();
+  signal.addEventListener('abort', abort, {once: true});
+  worker.onerror = event => { event.preventDefault(); close('worker-unavailable'); };
+  worker.onmessageerror = () => close('signing-failed');
+  worker.onmessage = ({data}) => {
+    if (!pending) return close('signing-failed');
+    const {resolve, isValid} = pending;
+    if (!isValid(data)) return close(data?.error ?? 'signing-failed');
+    pending = undefined;
+    resolve(data);
+  };
+  function request(data, isValid) {
+    return new Promise((resolve, reject) => {
+      if (closed || pending) return reject(new TransferSigningError('session-locked'));
+      pending = {resolve, reject, isValid};
+      try { worker.postMessage(data); } catch { close('signing-failed'); }
+    });
+  }
+  return {
+    unlock: (accountId, encryptedKey, passphrase) => request({operation: 'unlock-session', accountId, encryptedKey, passphrase},
+      value => value?.unlocked === true),
+    sign: (block, workRoot, review) => request({operation: 'session-claim', block, workRoot, review},
+      value => typeof value === 'string' && /^[0-9A-F]{128}$/.test(value)),
+  };
+}

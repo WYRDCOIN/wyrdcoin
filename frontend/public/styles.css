@@ -74,6 +74,11 @@ dd {
   padding-inline-start: 1.5rem;
 }
 
+[role="status"]:empty,
+.history-entries:empty {
+  margin-block: 0;
+}
+
 .history-entries > li {
   border-block-start: 1px solid currentColor;
 }

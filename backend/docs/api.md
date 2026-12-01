@@ -88,6 +88,10 @@ Returns confirmed unclaimed transfers only, separately from transaction history.
 
 `sender` is omitted if unavailable; `amount` is a decimal string in raw units. An empty list is `[]`, not an error. Transfers are ordered by reference. Pass `next` back unchanged for the same account; an empty `next` means there is no further page. Pages reflect the current list, not a snapshot: restart from the first page after confirmations or claims change the list.
 
+### Wallet preferences
+
+`GET /wallet/preferences` returns `{"auto_claim": false}` by default for the signed-in user. `PUT /wallet/preferences` accepts only a Boolean `auto_claim` field and returns `204 No Content` on success. The preference is saved per user. Enabling it does not unlock a wallet or authorize the backend to claim funds.
+
 ### Prepare a claim
 
 `POST /wallet/{accountId}/claim/prepare`

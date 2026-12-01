@@ -71,6 +71,8 @@ Use a separate test Discord identity with no assigned account on this same isola
 
 Select **Show incoming transfers**, then **Review claim** on the transfer. Check the source and amount, enter the wallet passphrase, and choose **Confirm and claim**. The acceptance message gives a reference. Once the claim is confirmed, reload if necessary: spendable should be `40`, incoming should be `0`, and history should show the claim. Send another `17` with the same script and repeat; spendable should now be `57` and history should show both claims.
 
+To test claiming with one unlock, enable **Automatically claim incoming funds while this wallet is unlocked** and send two more transfers. Reload, confirm the preference stayed enabled, and review and confirm either transfer with your passphrase. Both transfers should be claimed. Send one more while the wallet is still unlocked; it should be claimed automatically. After the one-minute unlock expires or you disable the preference, another transfer should stay under **Incoming** after a reload.
+
 ## Send test funds from the dev genesis account
 
 With the isolated node running, pass a recipient account ID and an amount in raw units to the fixture script. It uses Python 3's standard library and defaults to the bundled dev node's loopback RPC at `[::1]:45000`. This guide starts a separate node on `45001`, so pass that port explicitly:

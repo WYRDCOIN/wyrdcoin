@@ -57,6 +57,17 @@ test('incoming details are lazy, paginate, and preserve rendered entries after a
   assert.deepEqual(list.children, []);
 });
 
+test('confirmed zero incoming hides the list button without requesting details', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected incoming request'));
+  const {more, view} = fixture();
+  view.setAccount('owned', false);
+  assert.equal(more.hidden, true);
+  await view.loadMore();
+  assert.equal(fetch.mock.callCount(), 0);
+  view.setAccount('owned', true);
+  assert.equal(more.hidden, false);
+});
+
 test('empty incoming transfers are not reported as a failed read', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({account: 'owned', incoming: [], next: ''}));
   const {status, more, view} = fixture();

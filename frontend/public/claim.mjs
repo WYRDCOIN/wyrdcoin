@@ -2,10 +2,9 @@ import {apiRequest} from './api.mjs';
 import {enrollmentPath} from './enrollment-client.mjs';
 import {signTransferLocally} from './transfer-signing-client.mjs';
 import {generateWorkLocally} from './transfer-work-client.mjs';
-import {isWorkThreshold} from './transfer-work.mjs';
-import {validateClaimTemplate} from './wallet-signing.mjs';
+import {prepareClaim, publishClaim} from './claim-api.mjs';
 
-export function createClaimView(section, {beginOperation = () => () => {}, refreshWallet} = {}) {
+export function createClaimView(section, {beginOperation = () => () => {}, refreshWallet, claimBatch} = {}) {
   const get = id => section.querySelector(`#claim-${id}`);
   const panel = get('review');
   const status = get('status');
@@ -46,17 +45,8 @@ export function createClaimView(section, {beginOperation = () => () => {}, refre
     status.textContent = 'Preparing claim…';
     cancel.hidden = false;
     try {
-      const prepared = await apiRequest(`/wallet/${encodeURIComponent(accountId)}/claim/prepare`, {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reference}), signal,
-      });
+      const {prepared, review, deadline} = await prepareClaim(accountId, balance, {reference, amount}, signal);
       signal.throwIfAborted();
-      const deadline = typeof prepared?.expires_at === 'string' ? Date.parse(prepared.expires_at) : NaN;
-      if (!prepared?.claim_id || typeof prepared.claim_id !== 'string' || !Number.isFinite(deadline) ||
-          prepared.amount !== amount || !isWorkThreshold(prepared.work_threshold)) {
-        throw new Error('Unexpected claim intent.');
-      }
-      const review = {accountId, reference, amount, balance, previous: prepared.previous, representative: prepared.representative};
-      validateClaimTemplate(prepared.block, prepared.work_root, review);
       if (deadline <= Date.now()) return expire(current);
       Object.assign(current, {prepared, review, deadline});
       current.expiryTimer = setTimeout(() => expire(current),
@@ -110,15 +100,10 @@ export function createClaimView(section, {beginOperation = () => () => {}, refre
     status.textContent = 'Publishing claim…';
     status.focus();
     const {signal} = current.controller;
-    let result;
+    let hash;
     try {
-      result = await apiRequest(`/wallet/${encodeURIComponent(accountId)}/claim`, {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({claim_id: current.prepared.claim_id, signature, work}),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-      });
+      hash = await publishClaim(accountId, current.prepared.claim_id, signature, work, signal);
       signal.throwIfAborted();
-      if (typeof result?.hash !== 'string' || !/^[a-f\d]{64}$/i.test(result.hash)) throw new Error('Invalid claim response.');
     } catch (error) {
       if (signal.aborted || error.status === 401) return;
       if (error.status === 409 || error.status === 404) return reconcile(current, 'Claim expired or wallet changed.');
@@ -126,7 +111,7 @@ export function createClaimView(section, {beginOperation = () => () => {}, refre
       if (error.status === 429) return discard('Too many requests. Try again shortly.', true);
       return reconcile(current, 'Claim status unknown.', true);
     }
-    return reconcile(current, `Claim accepted for processing. Reference: ${result.hash}. Check transaction history for confirmation.`);
+    return reconcile(current, `Claim accepted for processing. Reference: ${hash}. Check transaction history for confirmation.`);
   }
 
   async function sign(event) {
@@ -140,7 +125,14 @@ export function createClaimView(section, {beginOperation = () => () => {}, refre
       return;
     }
     const {signal} = current.controller;
-    const {prepared, review} = current;
+    const {prepared, review, deadline} = current;
+    if (claimBatch?.canClaim()) {
+      let passphrase = input.value;
+      discard(); // Hand the reviewed claim and the page write lock to the queue.
+      const batch = claimBatch.authorize({prepared, review, deadline}, passphrase);
+      passphrase = '';
+      return batch;
+    }
     const timer = setTimeout(() => discard('Unlock timed out. Review the claim again.', true), 60_000);
     let passphrase = input.value;
     const clearUnlock = () => {

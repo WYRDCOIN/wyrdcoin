@@ -61,10 +61,16 @@
             <dd id="wallet-incoming" data-wallet-data></dd>
           </dl>
           <p>Incoming funds become spendable once your claim is confirmed.</p>
+          <section id="claim-queue" aria-label="Claim waiting funds">
+            <p><label><input id="claim-queue-auto" type="checkbox"> Automatically claim incoming funds while this wallet is unlocked</label></p>
+            <p id="claim-queue-preference-status" role="status"></p>
+            <p id="claim-queue-status" role="status"></p>
+            <button id="claim-queue-stop" type="button" hidden>Stop claiming</button>
+          </section>
           <p id="incoming-status" role="status"></p>
           <ul id="incoming-entries" class="history-entries" aria-label="Incoming transfers"></ul>
           <button id="incoming-more" type="button" hidden>Show incoming transfers</button>
-          <section id="wallet-claim" aria-label="Claim incoming funds">
+          <div id="wallet-claim">
             <p id="claim-status" role="status" tabindex="-1"></p>
             <div id="claim-review" hidden>
               <h3 id="claim-heading" tabindex="-1">Review incoming claim</h3>
@@ -73,7 +79,7 @@
                 <dt>Amount</dt><dd id="claim-amount"></dd>
                 <dt>Expires</dt><dd id="claim-expiry"></dd>
               </dl>
-              <p>Confirm to sign the claim on this device and publish it.</p>
+              <p>Confirm to sign the claim on this device and publish it. If automatic claiming is enabled, this also lets the wallet claim other incoming funds until it locks.</p>
               <form id="claim-unlock" autocomplete="off">
                 <fieldset id="claim-fields">
                   <legend>Unlock wallet</legend>
@@ -84,7 +90,7 @@
               </form>
             </div>
             <button id="claim-cancel" type="button" hidden>Cancel claim</button>
-          </section>
+          </div>
         </section>
         <section id="wallet-send" aria-labelledby="send-heading">
           <h2 id="send-heading">Send</h2>

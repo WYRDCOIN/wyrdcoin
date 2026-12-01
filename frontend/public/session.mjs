@@ -1,11 +1,13 @@
 import {apiRequest, sessionEvents} from './api.mjs';
 import {createClaimView} from './claim.mjs';
+import {createClaimQueue} from './claim-queue.mjs';
 import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollment-client.mjs';
 import {createHistoryView, fetchHistoryPage} from './history.mjs';
 import {createIncomingView, readWalletFunds} from './incoming.mjs';
 import {setupPassphraseValidation} from './passphrase-validation.mjs';
 import {setupPassphraseVisibility} from './passphrase-visibility.mjs';
 import {createSendView} from './send.mjs';
+import {createWalletPreferences} from './wallet-preferences.mjs';
 
 const status = document.querySelector('#session-status');
 const signIn = document.querySelector('#sign-in');
@@ -21,6 +23,7 @@ const walletBalance = document.querySelector('#wallet-balance');
 const walletTotal = document.querySelector('#wallet-total');
 const walletIncoming = document.querySelector('#wallet-incoming');
 const claimSection = document.querySelector('#wallet-claim');
+const queueSection = document.querySelector('#claim-queue');
 const sendSection = document.querySelector('#wallet-send');
 const incomingList = document.querySelector('#incoming-entries');
 let walletOperation;
@@ -29,17 +32,34 @@ let walletOperation;
 function beginOperation(kind) {
   if (walletOperation) return;
   walletOperation = kind;
-  sendSection.inert = kind === 'claim';
-  incomingList.inert = kind === 'send';
+  sendSection.inert = kind !== 'send';
+  incomingList.inert = kind !== 'claim';
+  claimSection.inert = kind !== 'claim';
   return () => {
     walletOperation = undefined;
     sendSection.inert = false;
     incomingList.inert = false;
+    claimSection.inert = false;
   };
 }
 
+const claimQueue = queueSection ? createClaimQueue({
+  status: document.querySelector('#claim-queue-status'),
+  stop: document.querySelector('#claim-queue-stop'),
+  beginOperation: () => beginOperation('queue'),
+  async refreshWallet(accountId, signal, checkHistory) {
+    const balance = await refreshAfterClaim(accountId, signal, checkHistory);
+    signal.throwIfAborted();
+    claimView.setAccount(accountId, balance);
+  },
+}) : null;
 const claimView = claimSection ? createClaimView(claimSection, {
-  refreshWallet: refreshAfterClaim, beginOperation: () => beginOperation('claim'),
+  refreshWallet: refreshAfterClaim, beginOperation: () => beginOperation('claim'), claimBatch: claimQueue,
+}) : null;
+const preferences = queueSection ? createWalletPreferences({
+  checkbox: document.querySelector('#claim-queue-auto'),
+  status: document.querySelector('#claim-queue-preference-status'),
+  setAutoClaim: claimQueue.setEnabled,
 }) : null;
 const incomingMore = document.querySelector('#incoming-more');
 const incomingView = incomingMore ? createIncomingView({
@@ -70,6 +90,8 @@ function clearWallet() {
   historyView?.reset();
   incomingView?.reset();
   claimView?.reset();
+  claimQueue?.reset();
+  preferences?.reset();
   sendView?.reset();
   if (historyLink) {
     historyLink.hidden = true;
@@ -97,14 +119,14 @@ function renderFunds(account, expectedId) {
   walletTotal.textContent = total;
   walletBalance.textContent = balance;
   walletIncoming.textContent = incoming;
-  return balance;
+  return {balance, hasIncoming: /[1-9]/.test(incoming)};
 }
 
 async function refreshBalance(accountId, signal) {
   const data = await apiRequest('/wallet', {signal});
   signal.throwIfAborted();
-  const balance = renderFunds(data?.accounts?.[0], accountId);
-  incomingView.setAccount(accountId);
+  const {balance, hasIncoming} = renderFunds(data?.accounts?.[0], accountId);
+  incomingView.setAccount(accountId, hasIncoming);
   claimView?.setAccount(accountId, balance);
   return balance;
 }
@@ -113,9 +135,9 @@ async function refreshAfterClaim(accountId, operationSignal, checkHistory) {
   const signal = AbortSignal.any([operationSignal, AbortSignal.timeout(15_000)]);
   const data = await apiRequest('/wallet', {signal});
   signal.throwIfAborted();
-  const balance = renderFunds(data?.accounts?.[0], accountId);
+  const {balance, hasIncoming} = renderFunds(data?.accounts?.[0], accountId);
   const [incomingLoaded] = await Promise.all([
-    incomingView.refresh(accountId, signal),
+    incomingView.refresh(accountId, signal, hasIncoming),
     checkHistory ? fetchHistoryPage(accountId, '', signal) : undefined,
   ]);
   signal.throwIfAborted();
@@ -161,11 +183,13 @@ async function checkSession(setupMessage = '') {
         retry.hidden = false;
         return;
       }
-      const balance = renderFunds(account, enrollment.account_id);
+      const {balance, hasIncoming} = renderFunds(account, enrollment.account_id);
       walletAccount.textContent = account.id;
       sendView.setAccount(account.id, balance);
-      incomingView.setAccount(account.id);
+      incomingView.setAccount(account.id, hasIncoming);
       claimView?.setAccount(account.id, balance);
+      claimQueue?.setAccount(account.id);
+      void preferences?.load(account.id);
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
       overview.hidden = false;
@@ -242,6 +266,8 @@ async function logout() {
   form?.reset();
   sendView?.reset();
   claimView?.reset();
+  claimQueue?.reset();
+  preferences?.reset();
   status.textContent = 'Signing out…';
   try {
     await apiRequest('/auth/logout', {method: 'POST'});

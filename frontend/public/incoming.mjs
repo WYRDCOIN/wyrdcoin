@@ -10,6 +10,19 @@ export function readWalletFunds(account, expectedId) {
   return {balance, incoming, total};
 }
 
+export async function fetchIncomingPage(account, cursor, signal) {
+  const query = cursor ? `?${new URLSearchParams({next: cursor})}` : '';
+  const data = await apiRequest(`/wallet/${encodeURIComponent(account)}/incoming${query}`, {signal});
+  signal.throwIfAborted();
+  if (data?.account !== account || !Array.isArray(data.incoming) || typeof data.next !== 'string' ||
+      (cursor && cursor === data.next) || data.incoming.some(entry =>
+        typeof entry?.reference !== 'string' || !/^[a-f\d]{64}$/i.test(entry.reference) || !isRaw(entry.amount) ||
+        (entry.sender !== undefined && typeof entry.sender !== 'string'))) {
+    throw new Error('Invalid incoming transfers response.');
+  }
+  return data;
+}
+
 export function createIncomingView({status, list, more, reviewClaim}) {
   let account, pending, cursor, seen;
 
@@ -25,23 +38,15 @@ export function createIncomingView({status, list, more, reviewClaim}) {
     more.disabled = false;
   }
 
-  async function loadPage(refreshSignal) {
-    if (!account || pending || more.hidden) return;
+  async function loadPage(refreshSignal, hasIncoming = true) {
+    if (!account || pending || (more.hidden && !refreshSignal)) return;
     const request = new AbortController();
     pending = request;
     const signal = refreshSignal ? AbortSignal.any([request.signal, refreshSignal]) : request.signal;
     more.disabled = true;
     status.textContent = 'Loading incoming transfers…';
     try {
-      const query = cursor ? `?${new URLSearchParams({next: cursor})}` : '';
-      const data = await apiRequest(`/wallet/${encodeURIComponent(account)}/incoming${query}`, {signal});
-      signal.throwIfAborted();
-      if (data?.account !== account || !Array.isArray(data.incoming) || typeof data.next !== 'string' ||
-          (cursor && cursor === data.next) || data.incoming.some(entry =>
-            typeof entry?.reference !== 'string' || !/^[a-f\d]{64}$/i.test(entry.reference) || !isRaw(entry.amount) ||
-            (entry.sender !== undefined && typeof entry.sender !== 'string'))) {
-        throw new Error('Invalid incoming transfers response.');
-      }
+      const data = await fetchIncomingPage(account, cursor, signal);
       for (const {reference, sender, amount} of data.incoming) {
         if (seen.has(reference)) continue;
         const row = list.ownerDocument.createElement('li');
@@ -68,7 +73,7 @@ export function createIncomingView({status, list, more, reviewClaim}) {
       cursor = data.next;
       status.textContent = seen.size ? (cursor ? '' : 'No more incoming transfers.') : 'No confirmed incoming transfers.';
       more.textContent = 'Load more incoming transfers';
-      more.hidden = !cursor;
+      more.hidden = !hasIncoming || !cursor;
       return true;
     } catch (error) {
       if (request.signal.aborted || error.status === 401) return;
@@ -82,16 +87,16 @@ export function createIncomingView({status, list, more, reviewClaim}) {
     }
   }
 
-  function setAccount(id) {
+  function setAccount(id, hasIncoming = true) {
     reset();
     account = id;
-    more.hidden = false;
+    more.hidden = !hasIncoming;
     more.textContent = 'Show incoming transfers';
   }
 
   reset();
-  return {setAccount, loadMore: () => loadPage(), reset, refresh(id, signal) {
-    setAccount(id);
-    return loadPage(signal);
+  return {setAccount, loadMore: () => loadPage(), reset, refresh(id, signal, hasIncoming) {
+    setAccount(id, hasIncoming);
+    return loadPage(signal, hasIncoming);
   }};
 }
