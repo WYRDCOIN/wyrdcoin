@@ -7,6 +7,7 @@ func TestValidateAccountAddress(t *testing.T) {
 		"nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
 		"xrb_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
 		"nano_1111111111111111111111111111111111111111111111111111hifc8npp",
+		"nano_18gmu6engqhgtjnppqam181o5nfhj4sdtgyhy36dan3jr9spt84rzwmktafc",
 	}
 	for _, address := range addresses {
 		if err := ValidateAccountAddress(address); err != nil {

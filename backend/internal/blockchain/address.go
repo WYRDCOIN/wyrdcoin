@@ -37,12 +37,6 @@ func ValidateAccountAddress(account string) error {
 	if len(decoded) != 37 {
 		return fmt.Errorf("Nano account address payload has invalid length")
 	}
-	if payload[0] == '1' && decoded[0] != 0 {
-		return fmt.Errorf("Nano account address public key exceeds 256 bits")
-	}
-	if payload[0] == '3' && decoded[0]&0x80 == 0 {
-		return fmt.Errorf("Nano account address public key exceeds 256 bits")
-	}
 
 	hash, err := blake2b.New(5, nil)
 	if err != nil {

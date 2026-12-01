@@ -23,6 +23,16 @@ The current configured address is `users.nano_account`. Do not expose Nano priva
 
 Start sign-in at `GET /api/auth/login`. On success, the callback sets an HttpOnly session cookie and returns `303 See Other` to `/` if the request explicitly prefers `text/html`. API clients that prefer `application/json`, or send no specific preference, continue to receive `200 OK` with a JSON profile and expiry. `POST /api/auth/logout` invalidates the session and returns `204 No Content`.
 
+## Wallet enrollment
+
+These routes require the user's session cookie and are not cacheable. The two POST routes also use the same-origin protection applied to other cookie-authenticated writes.
+
+- `GET /api/wallet/enrollment` returns `200` with `account_id` (an empty string if unassigned) and `encrypted_key` if a backup exists. An existing account without a backup is not eligible for replacement.
+- `POST /api/wallet/enrollment/challenge` returns `200` with `challenge` (32 random bytes, standard Base64) and `expires_at` (UTC timestamp, five-minute lifetime). Issuing a new challenge replaces the previous one for this user. An already assigned user gets `409`.
+- `POST /api/wallet/enrollment` takes `account_id`, `challenge`, `proof`, and `encrypted_key`. The proof is a detached 64-byte signature in standard Base64 over the UTF-8 bytes of `wyrdcoin:wallet-enrollment:v1`, one zero byte, and the 32 raw challenge bytes, in that order. The request uses the canonical public account ID. The `encrypted_key` object has `version` (`1`) and Base64 fields `salt` (16 bytes), `nonce` (12 bytes), and `ciphertext` (48 bytes including the authentication tag).
+
+Enrollment returns `204` after consuming the challenge and saving the public account and encrypted backup in one transaction. A malformed request or invalid proof returns `400`; an expired, replaced, or already used challenge, or an already assigned account, returns `409`. After a lost response, read enrollment status before retrying. The server never receives or checks the wallet passphrase or plaintext key; the browser checks that the decrypted key actually matches the account before signing. Rolling back the enrollment database migration drops encrypted backups; back up the database before attempting a rollback.
+
 ## Health check
 
 `GET /health` is unauthenticated. It pings SQLite and calls Nano's read-only `version` RPC in parallel with a shared two-second timeout. Both dependencies must pass for `200 OK`:

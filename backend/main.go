@@ -108,8 +108,9 @@ func NewApplication() (*Application, error) {
 		authHandler = handlers.NewAuthHandler(oauthService, sessions, userService)
 		authHandler.SecureCookie = strings.HasPrefix(cfg.Discord.RedirectURI, "https://")
 	}
-	mux := api.SetupRoutesWithTransfers(authHandler, handlers.NewWalletHandler(walletService),
-		handlers.NewTransferHandler(transferService), sessions, users)
+	enrollment := &handlers.EnrollmentHandler{Enrollment: services.NewWalletEnrollment(app.db.Connection().DB())}
+	mux := api.SetupRoutesWithEnrollment(authHandler, handlers.NewWalletHandler(walletService),
+		handlers.NewTransferHandler(transferService), enrollment, sessions, users)
 	mux.Handle("/health", handlers.NewHealthHandler(app.db.Ping, app.nano.HealthCheck))
 	app.router = middleware.LogRequests(logger, mux)
 	return app, nil

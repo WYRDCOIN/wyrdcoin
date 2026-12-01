@@ -39,6 +39,11 @@ func SetupRoutesWithWallet(authHandler *handlers.AuthHandler, walletHandler *han
 // SetupRoutesWithTransfers registers auth, wallet, and transfer endpoints using
 // shared session and user resolution dependencies.
 func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *handlers.WalletHandler, transferHandler *handlers.TransferHandler, sessions auth.SessionStore, userLookup ...WalletUserResolver) *http.ServeMux {
+	return SetupRoutesWithEnrollment(authHandler, walletHandler, transferHandler, nil, sessions, userLookup...)
+}
+
+// SetupRoutesWithEnrollment adds the wallet account enrollment API.
+func SetupRoutesWithEnrollment(authHandler *handlers.AuthHandler, walletHandler *handlers.WalletHandler, transferHandler *handlers.TransferHandler, enrollment *handlers.EnrollmentHandler, sessions auth.SessionStore, userLookup ...WalletUserResolver) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	register := func(pattern string, handler http.HandlerFunc, method string) {
@@ -80,7 +85,7 @@ func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *
 	if walletHandler != nil {
 		overview, history = walletHandler.Overview, walletHandler.History
 	}
-	registerWallet := func(path string, handler http.HandlerFunc, resolve func(http.Handler) http.Handler) {
+	registerWallet := func(path, method string, handler http.HandlerFunc, resolve func(http.Handler) http.Handler) {
 		register(path, func(w http.ResponseWriter, r *http.Request) {
 			if handler == nil {
 				http.Error(w, "not configured", http.StatusServiceUnavailable)
@@ -92,7 +97,7 @@ func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *
 			}
 			protected = middleware.RequireAuthWithCookie(sessions, sessionCookieName, protected)
 			protected.ServeHTTP(w, r)
-		}, http.MethodGet)
+		}, method)
 	}
 	var userStore WalletUserResolver
 	if len(userLookup) > 0 {
@@ -125,8 +130,13 @@ func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *
 			next.ServeHTTP(w, r.WithContext(handlers.WithWalletUserID(r.Context(), user.ID)))
 		})
 	}
-	registerWallet("/wallet", overview, resolveWalletUser)
-	registerWallet("/wallet/{accountId}/history", history, resolveWalletUser)
+	registerWallet("/wallet", http.MethodGet, overview, resolveWalletUser)
+	registerWallet("/wallet/{accountId}/history", http.MethodGet, history, resolveWalletUser)
+	if enrollment != nil {
+		registerWallet("GET /wallet/enrollment", http.MethodGet, enrollment.ServeHTTP, resolveWalletUser)
+		registerWallet("POST /wallet/enrollment", http.MethodPost, enrollment.ServeHTTP, resolveWalletUser)
+		registerWallet("/wallet/enrollment/challenge", http.MethodPost, enrollment.Challenge, resolveWalletUser)
+	}
 	var transfer, prepareTransfer http.HandlerFunc
 	if transferHandler != nil {
 		transfer, prepareTransfer = transferHandler.Transfer, transferHandler.Prepare
