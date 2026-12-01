@@ -81,7 +81,7 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 - [x] Create test for error handling
 
 ### Step 0.8: Set Up Build Commands (Makefile)
-- [ ] Create `Makefile` with:
+- [x] Create `Makefile` with:
   - `make build` - Build the application
   - `make run` - Run the application
   - `make test` - Run tests
