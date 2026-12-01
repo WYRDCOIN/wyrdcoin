@@ -303,19 +303,18 @@ The integration test is explicitly opt-in with the `integration` build tag so or
   - GetWalletInfo
 - [x] Create tests for wallet service
 
-### Step 5.2: Implement Balance Handler
-- [ ] Create `handlers/wallet_handler.go` with:
-  - GET /wallet/balance handler
-  - GET /wallet/info handler
-  - GET /wallet/history handler
-- [ ] Create tests for wallet handlers
+### Step 5.2: Implement Wallet Overview and History Handlers
+- [x] Create `handlers/wallet_handler.go` with:
+  - GET /wallet overview handler returning an `accounts` array with the user's Nano account address as each sendable `id` and its balance
+  - GET /wallet/{accountId}/history handler with ownership validation and bounded, cursor-based pagination
+- [x] Create tests for wallet handlers, including pagination validation, Nano `previous` cursor translation to API `next`, and account ownership
 
 ### Step 5.3: Create Wallet Routes
-- [ ] Add wallet routes to `internal/api/routes.go`:
-  - GET /wallet/balance
-  - GET /wallet/info
-  - GET /wallet/history
-- [ ] Create test for wallet routes
+- [x] Add authenticated wallet routes to `internal/api/routes.go`:
+  - GET /wallet (account address and balance for the signed-in user)
+  - GET /wallet/{accountId}/history (paginated on-chain transaction history for an owned Nano account)
+- [x] Create tests for wallet routes, including authentication, method enforcement, and unowned-account rejection
+- [x] Verify Nano `account_history` cursor semantics against the official RPC docs; expose it as an API `next` cursor
 
 ---
 
@@ -396,10 +395,12 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 ## Phase 9: Documentation & Polish
 
 ### Step 9.1: Add API Documentation
-- [ ] Create `docs/api.md` with:
+- [x] Create `docs/api.md` with:
   - Endpoint descriptions
   - Request/response examples
   - Error codes
+  - Compatibility-sensitive JSON field names, types, and pagination behavior
+  - Nano account-vs-wallet terminology and sendable public account identifiers
 
 ### Step 9.2: Add README
 - [ ] Update `README.md` with:

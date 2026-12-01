@@ -74,8 +74,8 @@ func (s *WalletService) GetBalance(ctx context.Context, userID int64) (string, e
 }
 
 // GetTransactionHistory returns Nano account history for the user's configured
-// account. count must be positive; offset is an optional node pagination marker.
-func (s *WalletService) GetTransactionHistory(ctx context.Context, userID int64, count int, offset string) (*blockchain.AccountHistory, error) {
+// account. count must be positive; head is the optional node starting block hash.
+func (s *WalletService) GetTransactionHistory(ctx context.Context, userID int64, count int, head string) (*blockchain.AccountHistory, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ func (s *WalletService) GetTransactionHistory(ctx context.Context, userID int64,
 	if err != nil {
 		return nil, err
 	}
-	history, err := s.blockchain.GetAccountHistory(ctx, user.NanoAccount, count, strings.TrimSpace(offset))
+	history, err := s.blockchain.GetAccountHistory(ctx, user.NanoAccount, count, strings.TrimSpace(head))
 	if err != nil {
 		return nil, fmt.Errorf("get wallet transaction history: %w", err)
 	}

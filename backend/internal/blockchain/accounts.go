@@ -14,7 +14,7 @@ import (
 
 const maxRPCResponseSize = 4 << 20
 
-// AccountHistoryEntry contains the fields returned for a single account
+// AccountHistoryEntry contains fields returned for a single Nano account
 // history item. Nano node versions may omit some fields, so all are optional.
 type AccountHistoryEntry struct {
 	Type           string `json:"type"`
@@ -60,9 +60,9 @@ func (c *Client) GetAccountBalance(ctx context.Context, account string) (string,
 	return response.Balance, nil
 }
 
-// GetAccountHistory returns account history. Count must be positive; offset is
-// an optional node-provided pagination marker.
-func (c *Client) GetAccountHistory(ctx context.Context, account string, count int, offset string) (*AccountHistory, error) {
+// GetAccountHistory returns account history. Count must be positive; head is an
+// optional block hash at which the node starts the page.
+func (c *Client) GetAccountHistory(ctx context.Context, account string, count int, head string) (*AccountHistory, error) {
 	if count <= 0 {
 		return nil, fmt.Errorf("account history count must be positive, got %d", count)
 	}
@@ -71,8 +71,8 @@ func (c *Client) GetAccountHistory(ctx context.Context, account string, count in
 		"account": account,
 		"count":   fmt.Sprint(count),
 	}
-	if offset != "" {
-		request["head"] = offset
+	if head != "" {
+		request["head"] = head
 	}
 	var response AccountHistory
 	if err := c.call(ctx, request, &response); err != nil {

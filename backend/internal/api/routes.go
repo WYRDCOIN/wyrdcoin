@@ -1,11 +1,17 @@
 package api
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 
 	"github.com/wrydcoin/backend/handlers"
+	"github.com/wrydcoin/backend/internal/auth"
 	"github.com/wrydcoin/backend/internal/db"
+	apperrors "github.com/wrydcoin/backend/internal/errors"
 	"github.com/wrydcoin/backend/internal/logging"
+	"github.com/wrydcoin/backend/internal/services"
+	"github.com/wrydcoin/backend/middleware"
 )
 
 // SetupRoutes sets up the HTTP routes.
@@ -17,6 +23,17 @@ func SetupRoutes(_ *db.Connection, _ *logging.Logger) *http.ServeMux {
 // the supplied handler. Passing nil leaves auth endpoints unavailable rather than
 // exposing unconfigured flows.
 func SetupRoutesWithAuth(authHandler *handlers.AuthHandler) *http.ServeMux {
+	return SetupRoutesWithWallet(authHandler, nil, nil)
+}
+
+// WalletUserResolver finds the persistent user associated with a Discord session.
+type WalletUserResolver interface {
+	services.UserStore
+}
+
+// SetupRoutesWithWallet registers auth routes and, when configured, authenticated
+// read-only wallet endpoints.
+func SetupRoutesWithWallet(authHandler *handlers.AuthHandler, walletHandler *handlers.WalletHandler, sessions auth.SessionStore, userLookup ...WalletUserResolver) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
@@ -62,10 +79,59 @@ func SetupRoutesWithAuth(authHandler *handlers.AuthHandler) *http.ServeMux {
 		http.Error(w, "not configured", http.StatusServiceUnavailable)
 	})
 
-	for _, path := range []string{"/wallet/balance", "/wallet/info", "/wallet/history", "/wallet/transfer"} {
-		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
-			http.Error(w, "not implemented", http.StatusNotImplemented)
+	var overview, history http.HandlerFunc
+	if walletHandler != nil {
+		overview, history = walletHandler.Overview, walletHandler.History
+	}
+	registerWallet := func(path string, handler http.HandlerFunc, resolve func(http.Handler) http.Handler) {
+		register(path, func(w http.ResponseWriter, r *http.Request) {
+			if handler == nil {
+				http.Error(w, "not configured", http.StatusServiceUnavailable)
+				return
+			}
+			var protected http.Handler = http.Handler(handler)
+			if resolve != nil {
+				protected = resolve(protected)
+			}
+			protected = middleware.RequireAuth(sessions, protected)
+			protected.ServeHTTP(w, r)
+		}, http.MethodGet)
+	}
+	var userStore WalletUserResolver
+	if len(userLookup) > 0 {
+		userStore = userLookup[0]
+	}
+	resolveWalletUser := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if userStore == nil {
+				http.Error(w, "not configured", http.StatusServiceUnavailable)
+				return
+			}
+			discordUser, ok := middleware.AuthenticatedUser(r.Context())
+			if !ok {
+				http.Error(w, "authentication required", http.StatusUnauthorized)
+				return
+			}
+			user, err := userStore.GetUserByDiscordID(r.Context(), discordUser.DiscordID)
+			if err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					apperrors.WriteHTTP(w, apperrors.New("authenticated user is not registered", http.StatusUnauthorized))
+					return
+				}
+				apperrors.WriteHTTP(w, err)
+				return
+			}
+			if user.ID <= 0 {
+				apperrors.WriteHTTP(w, apperrors.New("authenticated user is not registered", http.StatusUnauthorized))
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(handlers.WithWalletUserID(r.Context(), user.ID)))
 		})
 	}
+	registerWallet("/wallet", overview, resolveWalletUser)
+	registerWallet("/wallet/{accountId}/history", history, resolveWalletUser)
+	mux.HandleFunc("/wallet/transfer", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "not implemented", http.StatusNotImplemented)
+	})
 	return mux
 }

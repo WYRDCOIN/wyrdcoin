@@ -12,6 +12,7 @@ import (
 	"github.com/wrydcoin/backend/handlers"
 	"github.com/wrydcoin/backend/internal/api"
 	"github.com/wrydcoin/backend/internal/auth"
+	"github.com/wrydcoin/backend/internal/blockchain"
 	"github.com/wrydcoin/backend/internal/config"
 	"github.com/wrydcoin/backend/internal/db"
 	"github.com/wrydcoin/backend/internal/db/repositories"
@@ -84,26 +85,43 @@ func NewApplication() (*Application, error) {
 		_ = dbConn.Close()
 		return nil, apperrors.Wrap("failed to initialize user repository", http.StatusInternalServerError, err)
 	}
+	nanoClient, err := blockchain.NewClient(cfg.Nano.RPCURL)
+	if err != nil {
+		_ = dbConn.Close()
+		return nil, apperrors.Wrap("failed to initialize Nano RPC client", http.StatusInternalServerError, err)
+	}
 	userService, err := services.NewUserService(userRepository)
 	if err != nil {
 		_ = dbConn.Close()
 		return nil, apperrors.Wrap("failed to initialize user service", http.StatusInternalServerError, err)
 	}
+	transactionRepository, err := repositories.NewTransactionRepository(dbConn.DB())
+	if err != nil {
+		_ = dbConn.Close()
+		return nil, apperrors.Wrap("failed to initialize transaction repository", http.StatusInternalServerError, err)
+	}
+	walletService, err := services.NewWalletService(userRepository, transactionRepository, nanoClient)
+	if err != nil {
+		_ = dbConn.Close()
+		return nil, apperrors.Wrap("failed to initialize wallet service", http.StatusInternalServerError, err)
+	}
+	walletHandler := handlers.NewWalletHandler(walletService)
 	var authHandler *handlers.AuthHandler
+	var sessionStore auth.SessionStore
 	if cfg.Discord.ClientID != "" {
 		oauthService, err := auth.NewOAuthService(*cfg)
 		if err != nil {
 			_ = dbConn.Close()
 			return nil, apperrors.Wrap("failed to initialize Discord OAuth", http.StatusInternalServerError, err)
 		}
-		sessionStore, err := auth.NewSQLiteSessionStore(dbConn.DB())
+		sessionStore, err = auth.NewSQLiteSessionStore(dbConn.DB())
 		if err != nil {
 			_ = dbConn.Close()
 			return nil, apperrors.Wrap("failed to initialize auth sessions", http.StatusInternalServerError, err)
 		}
 		authHandler = handlers.NewAuthHandler(oauthService, sessionStore, userService)
 	}
-	router := api.SetupRoutesWithAuth(authHandler)
+	router := api.SetupRoutesWithWallet(authHandler, walletHandler, sessionStore, userRepository)
 
 	return &Application{
 		config: cfg,
