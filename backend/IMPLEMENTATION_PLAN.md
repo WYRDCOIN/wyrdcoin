@@ -364,11 +364,13 @@ The integration test is explicitly opt-in with the `integration` build tag so or
 Apply the middleware to the server handler during Phase 8 wiring. It ignores forwarded headers, so clients sharing a reverse proxy also share a bucket unless client identity is resolved at a trusted boundary.
 
 ### Step 7.2: Implement Request Logging
-- [ ] Create `middleware/logging.go` with:
-  - Request logging middleware
-  - Response time tracking
-  - Structured logging
-- [ ] Create tests for logging middleware
+- [x] Create `middleware/logging.go` with:
+  - Request logging middleware using the configured backend logger
+  - Response time and final status tracking
+  - Structured fields using route patterns rather than raw URLs
+- [x] Create tests for logging middleware
+
+Apply request logging outside the router and rate limiter during Phase 8 wiring so rejected requests are also logged.
 
 ### Step 7.3: Add CORS Middleware
 - [ ] Create `middleware/cors.go` with:
