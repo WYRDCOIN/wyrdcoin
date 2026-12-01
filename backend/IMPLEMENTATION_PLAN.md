@@ -158,11 +158,11 @@ This document provides a step-by-step implementation plan for the WYRDCOIN backe
 ## Phase 2: Nano Blockchain Integration
 
 ### Step 2.1: Set Up Nano RPC Client
-- [ ] Create `internal/blockchain/client.go` with:
+- [x] Create `internal/blockchain/client.go` with:
   - Nano RPC client struct
   - RPC endpoint configuration
   - HTTP client with timeout
-- [ ] Create test for client initialization
+- [x] Create test for client initialization
 
 ### Step 2.2: Implement Account Management
 - [ ] Create `internal/blockchain/accounts.go` with:
