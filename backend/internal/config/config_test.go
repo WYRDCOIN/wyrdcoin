@@ -102,8 +102,8 @@ func TestDefaultConfig(t *testing.T) {
 	if c.App.Environment != "development" {
 		t.Errorf("App.Environment = %q, want %q", c.App.Environment, "development")
 	}
-	if c.Server.Host != "localhost" {
-		t.Errorf("Server.Host = %q, want %q", c.Server.Host, "localhost")
+	if c.Server.Host != "127.0.0.1" {
+		t.Errorf("Server.Host = %q, want %q", c.Server.Host, "127.0.0.1")
 	}
 	if c.Server.Port != 8080 {
 		t.Errorf("Server.Port = %d, want %d", c.Server.Port, 8080)

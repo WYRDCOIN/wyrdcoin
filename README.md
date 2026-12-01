@@ -70,10 +70,6 @@ cd wyrdcoin
 cd backend
 go mod download
 
-# Frontend setup
-cd frontend
-npm install
-
 # Discord bot setup
 cd discord
 npm install

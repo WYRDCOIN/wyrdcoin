@@ -1,0 +1,32 @@
+html {
+  color-scheme: light dark;
+  line-height: 1.5;
+}
+
+body {
+  overflow-wrap: anywhere;
+}
+
+main {
+  max-inline-size: 42rem;
+  margin-inline: auto;
+  padding: 1rem;
+}
+
+section {
+  border-block-start: 1px solid currentColor;
+  margin-block-start: 1.5rem;
+}
+
+dt {
+  font-weight: bold;
+}
+
+dd {
+  margin: 0 0 0.75rem;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

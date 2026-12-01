@@ -57,7 +57,7 @@ func DefaultConfig() *Config {
 			Host string
 			Port int
 		}{
-			Host: "localhost",
+			Host: "127.0.0.1",
 			Port: 8080,
 		},
 		Database: struct{ DSN string }{
@@ -77,7 +77,7 @@ func DefaultConfig() *Config {
 		}{
 			ClientID:     "",
 			ClientSecret: "",
-			RedirectURI:  "http://localhost:8080/auth/callback",
+			RedirectURI:  "http://localhost:8000/api/auth/callback",
 		},
 		Logging: struct {
 			Level   string

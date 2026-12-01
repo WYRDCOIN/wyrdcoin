@@ -10,7 +10,9 @@ The current configured address is `users.nano_account`. Do not expose Nano priva
 
 ## Conventions
 
+- Endpoint paths below are relative to the public `/api` prefix. For example, the wallet overview is `GET /api/wallet` through NGINX. The private Go listener receives `GET /wallet`.
 - JSON responses use `Content-Type: application/json`.
+- NGINX limits `/api/` per client IP to one request per second with an immediate burst of up to 60 requests. Requests over the limit receive `429 Too Many Requests` and `Retry-After: 1`.
 - Authenticated routes require the `wyrdcoin_session` HttpOnly cookie. The browser sends it automatically on same-origin requests. The API does not accept bearer headers for WYRDCOIN sessions.
 - Browser clients should use same-origin URLs. Cross-origin cookie-authenticated writes are rejected with `403 Forbidden`. If using a reverse proxy, preserve the public `Host` header for browsers that send `Origin` but not `Sec-Fetch-Site`.
 - The API does not return internal database IDs unless explicitly documented.

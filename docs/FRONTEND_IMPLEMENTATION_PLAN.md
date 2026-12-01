@@ -8,23 +8,23 @@
 
 ## Foundation and read-only wallet
 
-- [ ] **1. Serve the wallet pages.**
+- [x] **1. Serve the wallet pages.**
   - Add `frontend/index.html`, `frontend/history.html`, and a shared stylesheet.
-  - Serve the dashboard at `/` and history at `/history.html`, on the API's origin.
-  - Serve only intended frontend assets. Leave `/wallet`, `/auth/*`, and `/health` unchanged.
+  - Serve the dashboard at `/` and history at `/history.html` with NGINX on the same origin as the public API.
+  - Serve only intended frontend assets. Proxy `/api/` to the private Go listener, stripping `/api` so the backend routes stay unchanged. Apply per-client rate limiting in NGINX.
   - Use semantic HTML, visible keyboard focus, and minimal styling. Wrap long account IDs.
-  - **Verify:** Both pages and their assets load. `/wallet` still reaches the API. Neither page scrolls horizontally on a narrow screen.
+  - **Verify:** Both pages and their assets load. `/api/wallet` reaches the API. Neither page scrolls horizontally on a narrow screen.
 
 - [ ] **2. Add a shared API client and signed-out state.**
-  - Use relative URLs and the existing HttpOnly session cookie.
+  - Use same-origin `/api/` URLs and the existing HttpOnly session cookie.
   - Handle JSON errors, plain-text errors, empty responses, and network failures.
   - On `401`, clear stale wallet data and show a Discord sign-in link on either page.
   - **Verify:** A missing session shows sign-in. An unavailable backend shows a distinct error with a retry option.
 
 - [ ] **3. Return browser sign-ins to the dashboard.**
-  - Link sign-in to `/auth/login`.
+  - Link sign-in to `/api/auth/login`.
   - After a successful browser callback, redirect to the fixed dashboard URL. Keep the existing JSON response for API clients.
-  - Wire sign-out to `POST /auth/logout`. Clear visible wallet data on success.
+  - Wire sign-out to `POST /api/auth/logout`. Clear visible wallet data on success.
   - **Verify:** A stubbed browser sign-in lands on the dashboard with a working session. API clients still get JSON. Protected reads return `401` after logout.
 
 - [ ] **4. Document a reproducible development wallet.**
@@ -32,17 +32,17 @@
   - Show how to make its matching signing key available locally. Keep credentials out of the repo.
   - Explain that signing in does not provision an account. The wallet API errors if no account is configured.
   - Leave self-service provisioning and key recovery out of scope. Do not present dev setup as production onboarding.
-  - **Verify:** On a fresh dev instance, the documented setup gets an account ID and raw balance from `GET /wallet`.
+  - **Verify:** On a fresh dev instance, the documented setup gets an account ID and raw balance from `GET /api/wallet`.
 
 - [ ] **5. Render the wallet dashboard.**
-  - Use the first account in `GET /wallet` for the MVP.
+  - Use the first account in `GET /api/wallet` for the MVP.
   - Show the full public account ID and exact balance. Include the account ID in the history link.
   - Show loading, no-account, and error states. Don't guess the cause of a generic server error.
   - Leave sends unavailable until the transfer flow is ready.
   - **Verify:** A balance above `Number.MAX_SAFE_INTEGER` displays exactly. Long IDs stay readable. Wallet actions remain disabled after a failed load.
 
 - [ ] **6. Render the first history page.**
-  - Read the account ID from the history link. Fetch `GET /wallet/{accountId}/history`.
+  - Read the account ID from the history link. Fetch `GET /api/wallet/{accountId}/history`.
   - Show counterparty, amount, timestamp, and confirmation state in server order.
   - Don't guess send or receive direction. Keep unknown confirmation distinct from unconfirmed.
   - Include a link back to the dashboard.
@@ -58,7 +58,7 @@
 
 - [ ] **8. Build the send form and review step.**
   - Collect a recipient account ID and a positive whole-number amount in raw units.
-  - Call `POST /wallet/{accountId}/transfer/prepare`. Let the server validate the recipient and available funds.
+  - Call `POST /api/wallet/{accountId}/transfer/prepare`. Let the server validate the recipient and available funds.
   - Keep the intent in memory. Show the recipient, amount, and expiry for explicit confirmation.
   - Discard the intent on cancel. Leave real submission disabled for now.
   - **Verify:** Invalid input makes no request. Backend validation errors are visible. Canceling never calls the submit endpoint.
@@ -77,7 +77,7 @@
 
 - [ ] **11. Submit signed transfers and handle failures.**
   - Prevent concurrent submissions after confirmation.
-  - Send only `transfer_id`, `signature`, and `work` to `POST /wallet/{accountId}/transfer`.
+  - Send only `transfer_id`, `signature`, and `work` to `POST /api/wallet/{accountId}/transfer`.
   - On success, show the transaction reference and reload the balance.
   - Require a fresh prepare and review after a stale or expired intent.
   - If the response is lost or the server reports an internal error, don't retry automatically. Ask the user to check their balance and history first.

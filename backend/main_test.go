@@ -75,14 +75,31 @@ func TestNewApplication(t *testing.T) {
 	} {
 		w := httptest.NewRecorder()
 		app.router.ServeHTTP(w, httptest.NewRequest(route.method, route.path, nil))
-		if w.Code != http.StatusUnauthorized || w.Header().Get("X-RateLimit-Limit") == "" {
-			t.Errorf("%s %s = %d, headers %v; want auth rejection and rate limit headers", route.method, route.path, w.Code, w.Header())
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s = %d, want auth rejection", route.method, route.path, w.Code)
 		}
 	}
 	for _, table := range []string{"users", "transactions", "auth_sessions", "transfer_intents"} {
 		var name string
 		if err := app.db.Connection().DB().QueryRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&name); err != nil {
 			t.Errorf("missing migration table %s: %v", table, err)
+		}
+	}
+}
+
+func TestApplicationDoesNotServeWalletPages(t *testing.T) {
+	setTestEnv(t)
+	app, err := NewApplication()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeApplication(app)
+
+	for _, path := range []string{"/", "/history.html", "/styles.css", "/modern-normalize.css", "/api/wallet"} {
+		w := httptest.NewRecorder()
+		app.router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, w.Code)
 		}
 	}
 }

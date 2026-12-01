@@ -30,12 +30,14 @@ CGO_ENABLED=1 make build
 ./wyrdcoin-backend
 ```
 
-For development, `make run` builds and starts the server without writing a binary. Run it from `backend/` so it finds `.env`. The server defaults to `http://localhost:8080`.
+For development, `make run` builds and starts the server without writing a binary. Run it from `backend/` so it finds `.env`. The private API defaults to `http://127.0.0.1:8080`. Use the [NGINX frontend setup](../frontend/README.md) for browser access and per-client rate limiting.
 
 You can make sure everything is working by sending a `GET` request to `/health`.
 
 ```sh
-curl -i http://localhost:8080/health
+curl -i http://127.0.0.1:8080/health
+# Through NGINX:
+curl -i http://localhost:8000/api/health
 ```
 
 It returns `200` when the db and the node RPC are reachable, or `503` with the status of each dependency.
@@ -49,5 +51,5 @@ See the comments in [`.env.example`](.env.example) for settings and deployment g
 - `make test` runs the standard suite without a live node or Discord credentials. This includes integration tests for SQLite persistence and the authenticated wallet and transfer workflow over HTTP, using a simulated node. Run just those tests with `go test -run '^TestIntegration' ./...`.
 - `make test-blockchain-integration` checks health and reads account info, history, and the genesis block from the bundled dev node. Start it with RPC enabled as shown above. The target defaults to `http://[::1]:45000`; set `NANO_RPC_URL` to override it. These tests never submit transfers.
 - `make test-e2e-live` runs the HTTP wallet journey against a fresh dev node, with real signing, proof of work, submission, and ledger reads. It starts the node itself with temporary data, loopback-only RPC, and peering disabled. Before any transfer it checks the RPC network name and dev genesis hash and refuses any mismatch. Build the bundled node first; use `make test-e2e-live E2E_NODE_BINARY=/path/to/nano_node` if your binary is elsewhere. The test uses only the published dev genesis key and does not use `NANO_RPC_URL`.
-- The live-node E2E test stubs Discord. To smoke-test real sign-in, configure Discord using `.env.example`, visit `/auth/login` in a browser, authorize interactively if prompted, and verify that `/auth/me` returns your profile in the same browser.
+- The live-node E2E test stubs Discord. To smoke-test real sign-in, configure Discord using `.env.example`, start NGINX, visit `http://localhost:8000/api/auth/login` in a browser, authorize interactively if prompted, and verify that `/api/auth/me` returns your profile on the same origin.
 - [`docs/api.md`](docs/api.md) documents the endpoint paths, response formats, pagination, and errors.
