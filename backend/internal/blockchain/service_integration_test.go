@@ -43,7 +43,7 @@ func TestLocalNodeHealthCheck(t *testing.T) {
 func TestLocalNodeReadOnlyClient(t *testing.T) {
 	// The bundled dev network always has this public genesis account. Use
 	// its open block rather than assuming the account has no later activity.
-	const devGenesisAccount = "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
+	const devGenesisAccount = "wyrd_3is3ai76y7oiurtmsmrhkdj1994dumsqa4my4w6j3gkhy1mbhdri6s8haiaa"
 	service, _ := localNodeService(t)
 	client := service.Client()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

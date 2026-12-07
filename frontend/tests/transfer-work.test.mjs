@@ -6,12 +6,12 @@ import {block} from './transfer-fixture.mjs';
 const root = block.previous;
 const threshold = 'ffc0000000000000';
 // Independently computed with Python hashlib.blake2b(digest_size=8).
-const nonce = '000000000000041e';
-const difficulty = 0xffc4d15e6be4d3e7n;
+const nonce = '00000000000001ab';
+const difficulty = 0xffc26adb9bcf2951n;
 
 test('generates a fixed-width nonce with the expected little-endian difficulty', () => {
   assert.equal(workDifficulty(root, nonce), difficulty);
-  assert.equal(workDifficulty(root, '0000000000000000'), 0x5b554d0a0266df05n);
+  assert.equal(workDifficulty(root, '0000000000000000'), 0x566bb54163b87e86n);
   assert.equal(generateTransferWork(root, threshold), nonce);
   assert.equal(generateTransferWork(root, difficulty.toString(16)), nonce);
   assert.notEqual(generateTransferWork(root, (difficulty + 1n).toString(16)), nonce);

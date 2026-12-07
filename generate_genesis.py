@@ -7,6 +7,8 @@ Usage:
 Commands:
   generate          Generate genesis for a selected network (default: dev)
   generate-keypair  Reuse or create a network-specific keypair
+  load-key          Load the genesis key into a running node's RPC wallet
+                    so it votes and confirms its own blocks
   help              Show this help
 
 Options (for `generate`):
@@ -21,10 +23,20 @@ If --account is not given, the script reuses or creates the network-specific
 keypair file (genesis_<network>_keypair.json). All arguments are optional;
 when a value is missing the script falls back to interactive prompts.
 
+Options (for `load-key`):
+  --rpc-url URL     Node RPC endpoint (default: http://[::1]:45000)
+  --account ADDRESS / --private-key HEX   Key to load, instead of the
+                      network-specific keypair file
+
 Examples:
   generate_genesis.py generate
   generate_genesis.py generate --network dev --supply 1000000000 --yes
   generate_genesis.py generate-keypair --network test --yes
+  # A single-node dev chain needs the genesis key loaded into the node so
+  # it has a representative to confirm blocks:
+  nano_node --daemon --network dev --data_path ./nano_data/dev \
+    --enable_rpc --rpcconfig enable_control=true
+  generate_genesis.py load-key --network dev
 """
 
 from __future__ import annotations
@@ -33,7 +45,12 @@ import argparse
 import json
 import subprocess
 import sys
+import urllib.error
+import urllib.request
+import os
 from pathlib import Path
+
+DEFAULT_RPC_URL = "http://[::1]:45000"
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -137,7 +154,9 @@ def get_network_type_map(network: str) -> tuple[str, str]:
     return NETWORK_TYPES.get(network, (f"nano_{network}_account", f"nano_{network}_network"))
 
 
-def modify_source_code(genesis_data: str, account: str, network: str, output_file: Path) -> bool:
+def modify_source_code(
+    genesis_data: str, account: str, network: str, output_file: Path, private_key: str = ""
+) -> bool:
     """Update existing network parameters for a generated genesis block.
 
     Only networks whose ledger constants are already represented in this fork are
@@ -208,9 +227,13 @@ def modify_source_code(genesis_data: str, account: str, network: str, output_fil
     content = content[:key_line_start] + key_line + f" {key_comment_pattern}" + content[key_line_end:]
 
     if network == "dev":
-        # The dev genesis keypair is used by tests and dev signing; keep both keys in sync.
+        # The dev keypair is used by tests and dev signing. "source" in the
+        # open block is the public key; the private key must come from the
+        # keypair file that signed the block.
+        if not private_key:
+            raise ValueError("A private key is required to update the dev network parameters")
         for declaration, value in (
-            ("dev_private_key_data", genesis["source"]),
+            ("dev_private_key_data", private_key.strip().upper()),
             ("dev_public_key_data", genesis["source"]),
         ):
             key_declaration = f"char const * {declaration} ="
@@ -329,8 +352,120 @@ def get_or_create_keypair(network: str, non_interactive: bool = False) -> dict:
     return keypair
 
 
-def print_rebuild_instructions() -> None:
-    print(f"\nRemember to recompile after modifications:\n   cd {NANO_NODE_DIR}\n   rm -rf CMakeCache.txt CMakeFiles\n   cmake .\n   make -j$(nproc)")
+def rpc_request(rpc_url: str, payload: dict) -> dict:
+    """POST one JSON-RPC action to a local node, bypassing environment proxies."""
+    request = urllib.request.Request(
+        rpc_url,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(request, timeout=10) as response:
+        return json.loads(response.read().decode())
+
+
+def load_genesis_key(args: argparse.Namespace) -> int:
+    """Load the genesis key into the running node's wallet so it can vote."""
+    network = (args.network or "dev").lower()
+    if args.account and args.private_key:
+        keypair = {"account": args.account, "private_key": args.private_key}
+    else:
+        keypair = load_keypair(keypair_path(network))
+        if not keypair:
+            print(f"No keypair file for network {network}; pass --account and --private-key instead.")
+            return 1
+    private_key = keypair["private_key"].strip().upper()
+    if len(private_key) != 64 or any(character not in "0123456789ABCDEF" for character in private_key):
+        print(f"Private key must be exactly 64 hexadecimal characters: {private_key!r}")
+        return 1
+
+    rpc_url = args.rpc_url or DEFAULT_RPC_URL
+    try:
+        wallet = rpc_request(rpc_url, {"action": "wallet_create"})
+        wallet_id = wallet.get("wallet")
+        if not wallet_id:
+            print(f"wallet_create returned no wallet id: {wallet}")
+            return 1
+        print(f"Created node wallet {wallet_id}")
+
+        result = rpc_request(
+            rpc_url,
+            {"action": "wallet_add", "wallet": wallet_id, "key": private_key, "work": "false"},
+        )
+        account = result.get("account")
+        if account != keypair["account"]:
+            print(f"wallet_add did not load the genesis account: {result}")
+            return 1
+        print(f"Loaded genesis account {account} into the node wallet")
+
+        online = rpc_request(rpc_url, {"action": "representatives_online"})
+        representatives = online.get("representatives") or ""
+        if account in representatives:
+            print("Genesis account is online as a representative and can confirm its own blocks.")
+        else:
+            print(
+                "Genesis account is loaded but not yet listed online; "
+                "give the node a moment and re-check 'representatives_online'."
+            )
+    except (urllib.error.URLError, OSError) as error:
+        print(f"Could not reach the node RPC at {rpc_url}: {error}")
+        print("Start the node with RPC enabled first, e.g.:")
+        print("  nano_node --daemon --network dev --data_path ./nano_data/dev \\")
+        print("    --enable_rpc --rpcconfig enable_control=true")
+        return 1
+    except urllib.error.HTTPError as error:
+        print(f"Node RPC returned an error: {error}")
+        return 1
+    except json.JSONDecodeError:
+        print("Node RPC returned a non-JSON response; is that endpoint a nano RPC?")
+        return 1
+
+    print(
+        "\nThe key is persisted in the node's wallets database; you only need this once.\n"
+        "Verify confirmation with: curl -s -d '{\"action\":\"confirmation_active\"}' " + rpc_url
+    )
+    return 0
+
+
+def binary_is_fresh(binary: Path, source: Path) -> bool:
+    """Check that the built binary is newer than the modified source file."""
+    try:
+        return binary.stat().st_mtime >= source.stat().st_mtime
+    except OSError:
+        return False
+
+
+def rebuild_node() -> bool:
+    """Recompile the node after network parameter changes.
+
+    Runs an incremental make first; if the build directory is missing or the
+    build fails, falls back to a full cmake reconfigure and rebuild.
+    """
+    build_dir = NANO_NODE_DIR
+    binary = build_dir / "nano_node"
+
+    def run_build(command: list[str]) -> bool:
+        print(f"Running build command: {' '.join(command)}")
+        result = subprocess.run(command, cwd=build_dir)
+        return result.returncode == 0
+
+    # Incremental build works when a configured build tree already exists.
+    if (build_dir / "CMakeCache.txt").exists():
+        print("\nRebuilding node (incremental)...")
+        if run_build(["make", f"-j{os.cpu_count() or 1}", "nano_node"]):
+            return True
+        print("Incremental build failed; retrying with a full cmake reconfigure...")
+
+    print("\nRebuilding node (full cmake configure)...")
+    if not run_build(["cmake", "."]):
+        print("cmake configuration failed; cannot rebuild the node automatically.")
+        print(f"Fix the build manually:\n   cd {build_dir}\n   cmake . && make -j$(nproc)")
+        return False
+    if not run_build(["make", f"-j{os.cpu_count() or 1}", "nano_node"]):
+        print("Build failed; cannot rebuild the node automatically.")
+        print(f"Fix the build manually:\n   cd {build_dir}\n   make -j$(nproc)")
+        return False
+    return True
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -345,6 +480,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--supply", "-s", type=int, default=None, help="Initial supply in nano")
     parser.add_argument("--account", default=None, help="Account address for the genesis block")
     parser.add_argument("--private-key", default=None, help="Private key (hex) matching --account")
+    parser.add_argument("--rpc-url", default=None, help="Node RPC endpoint for load-key (default: http://[::1]:45000)")
     parser.add_argument(
         "--yes", "-y", action="store_true", help="Accept defaults / reuse existing keypairs without prompting"
     )
@@ -361,6 +497,8 @@ def main() -> int:
         parser = argparse.ArgumentParser(prog="generate_genesis.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
         parser.print_help()
         return 0
+    if command == "load-key":
+        return load_genesis_key(args)
     if command not in {"generate", "generate-keypair"}:
         print(f"Unknown command: {command}\nUse 'help' for available commands")
         return 1
@@ -424,9 +562,14 @@ def main() -> int:
         return 1
 
     print("\nGenesis block generated:\n" + json.dumps(result["genesis_block"], indent=2))
-    modify_source_code(json.dumps(result["genesis_block"], indent=2), account, network, NETWORK_PARAMS_CPP)
+    modify_source_code(
+        json.dumps(result["genesis_block"], indent=2), account, network, NETWORK_PARAMS_CPP, private_key
+    )
     print(f"\nModified file: {NETWORK_PARAMS_CPP}")
-    print_rebuild_instructions()
+    if not rebuild_node():
+        return 1
+    if not binary_is_fresh(NANO_NODE_DIR / "nano_node", NETWORK_PARAMS_CPP):
+        print("Warning: the nano_node binary is older than the modified source; verify the rebuild.")
     print(f"\nTest the genesis with: ./nano_node --network {network} --data_path /tmp/{network}_test --initialize")
     return 0
 

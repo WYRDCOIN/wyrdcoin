@@ -6,7 +6,7 @@ import {block, review, signature} from './transfer-fixture.mjs';
 
 const preparePath = '/api/wallet/sender/transfer/prepare';
 const workThreshold = 'ffc0000000000000';
-const work = '000000000000041e';
+const work = '00000000000001ab';
 const hash = 'A1'.repeat(32);
 const submitPath = `/api/wallet/${review.accountId}/transfer`;
 

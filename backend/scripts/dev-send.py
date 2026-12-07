@@ -12,7 +12,7 @@ from pathlib import Path
 MAX_AMOUNT = (1 << 128) - 1
 HASH = re.compile(r"[0-9a-fA-F]{64}")
 ACCOUNT = re.compile(r"wyrd_[13][13456789abcdefghijkmnopqrstuwxyz]{59}")
-GENESIS_ACCOUNT = "wyrd_37hcsbx8iqnx7gwyt4so7soa1y93uqwc6rcrjmfy9wnggijxsnjxzqp8iz81"
+GENESIS_ACCOUNT = "wyrd_3is3ai76y7oiurtmsmrhkdj1994dumsqa4my4w6j3gkhy1mbhdri6s8haiaa"
 
 
 
@@ -45,7 +45,7 @@ def require_dev_node(host, port):
 
 
 def dev_key():
-    return "970C859B3BD7F4C702923C2C42BF145E0D041EDEEDA3C30DD03F472ED9AB9C0C"
+    return "184FBF7A757BF58B623ABD54122D51395BE7C099F440AC5A12CDF753A2DD6608"
 
 
 def raw_amount(value):

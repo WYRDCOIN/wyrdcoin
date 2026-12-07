@@ -22,14 +22,16 @@ import (
 )
 
 const (
-	devGenesisHash          = "04270D7F11C4B2B472F2854C5A59F2A7E84226CE9ED799DE75744BD7D85FC9D9"
+	devGenesisHash          = "BDDE75CBFB1D2ED9503F2D2C3F55C917357B4DB42139928AEEB4F71F32A54622"
 	devGenesisBalance       = "340282366920938463463374607431768211455"
 	devBalanceAfterTransfer = "340282366920938463463374607431768211415"
-	sender                  = "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
+	sender                  = "wyrd_3is3ai76y7oiurtmsmrhkdj1994dumsqa4my4w6j3gkhy1mbhdri6s8haiaa"
 	recipient               = "wyrd_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs"
-	// Published development-network fixture key from network_params.cpp.
+	// Fork development-network fixture key, matching genesis_dev_keypair.json
+	// and the dev_private_key_data/dev_public_key_data entries in
+	// network_params.cpp (kept in sync by generate_genesis.py).
 	// Never send this to an external RPC endpoint.
-	devGenesisKey = "34F0A37AAD20F4A260F0A5B3CB3D7FB50673212263E58A380BC10474BB039CE4"
+	devGenesisKey = "184FBF7A757BF58B623ABD54122D51395BE7C099F440AC5A12CDF753A2DD6608"
 )
 
 func TestLiveDevNodeWalletJourney(t *testing.T) {
