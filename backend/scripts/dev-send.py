@@ -4,119 +4,48 @@
 import argparse
 import http.client
 import json
-import os
-from pathlib import Path
 import re
 import sys
-import time
+from pathlib import Path
 
 
-GENESIS_ACCOUNT = "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"
-GENESIS_HASH = "04270D7F11C4B2B472F2854C5A59F2A7E84226CE9ED799DE75744BD7D85FC9D9"
 MAX_AMOUNT = (1 << 128) - 1
 HASH = re.compile(r"[0-9a-fA-F]{64}")
 ACCOUNT = re.compile(r"wyrd_[13][13456789abcdefghijkmnopqrstuwxyz]{59}")
+GENESIS_ACCOUNT = "wyrd_37hcsbx8iqnx7gwyt4so7soa1y93uqwc6rcrjmfy9wnggijxsnjxzqp8iz81"
 
-
-class RPCRejected(ValueError):
-    pass
 
 
 def rpc(host, port, action, *, timeout=30, **fields):
     # Connect directly to loopback; do not use proxies, redirects or retries.
     conn = http.client.HTTPConnection(host, port, timeout=timeout)
     try:
-        conn.request("POST", "/", json.dumps({"action": action, **fields}),
-                     {"Content-Type": "application/json"})
-        with conn.getresponse() as response:
-            if response.status != 200:
-                raise ValueError(f"{action}: HTTP {response.status}")
-            data = json.loads(response.read(65536))
+        try:
+            conn.request("POST", "/", json.dumps({"action": action, **fields}),
+                         {"Content-Type": "application/json"})
+            with conn.getresponse() as response:
+                if response.status != 200:
+                    raise ValueError(f"{action}: HTTP {response.status}")
+                data = json.loads(response.read(65536))
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as error:
+            raise ValueError(f"{action}: {error}") from error
         if not isinstance(data, dict):
-            raise ValueError(f"{action}: invalid RPC response")
+            raise TypeError(f"{action}: invalid RPC response")
         if "error" in data:
-            # Don't print a response that could include the development key.
-            detail = "" if action in ("block_create", "wallet_add") else f": {data['error']}"
-            raise RPCRejected(f"{action} rejected by node{detail}")
+            raise ValueError(f"{action} rejected by node: {data['error']}")
         return data
     finally:
         conn.close()
 
 
 def require_dev_node(host, port):
-    version = rpc(host, port, "version")
-    if version.get("network") != "dev" or version.get("network_identifier") != GENESIS_HASH:
-        raise ValueError("refusing to send: RPC does not identify as the bundled dev network")
+    network = rpc(host, port, "version").get("network")
+    if network != "dev":
+        raise ValueError(f"refusing to send: expected local dev network, RPC reports {network!r}")
 
 
 def dev_key():
-    source = (Path(__file__).resolve().parents[2]
-              / "node/nano-node/nano/secure/network_params.cpp")
-    match = re.search(r'\bdev_private_key_data\s*=\s*"([0-9a-fA-F]{64})"', source.read_text())
-    if not match:
-        raise ValueError("could not find the published dev fixture key in the bundled node source")
-    return match[1]
-
-
-def ensure_voting_wallet(host, port, key):
-    online = rpc(host, port, "representatives_online").get("representatives")
-    if isinstance(online, list) and GENESIS_ACCOUNT in online:
-        return
-
-    # The node has no wallet-list RPC. Remember the script-created wallet ID
-    # (never the key), and verify it before reuse in case the data dir changed.
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    wallet_file = cache / "wyrdcoin" / f"dev-voter-{host.replace(':', '_')}-{port}"
-    try:
-        wallet = wallet_file.read_text().strip()
-    except OSError:
-        wallet = ""
-    if HASH.fullmatch(wallet):
-        try:
-            exists = rpc(host, port, "wallet_contains", wallet=wallet, account=GENESIS_ACCOUNT).get("exists")
-        except RPCRejected as exc:
-            if str(exc) != "wallet_contains rejected by node: Wallet not found":
-                raise
-        else:
-            if rpc(host, port, "wallet_key_valid", wallet=wallet).get("valid") != "1":
-                raise ValueError("the cached dev voting wallet is locked; unlock it on the dev node first")
-            if exists == "1":
-                return
-            if exists != "0":
-                raise ValueError("node returned an invalid wallet_contains response")
-            add_voter(host, port, wallet, key)
-            return
-
-    wallet = rpc(host, port, "wallet_create").get("wallet", "")
-    if not HASH.fullmatch(wallet):
-        raise ValueError("node did not return a voting wallet ID")
-    add_voter(host, port, wallet, key)
-    try:
-        wallet_file.parent.mkdir(parents=True, exist_ok=True)
-        wallet_file.write_text(wallet + "\n")
-    except OSError:
-        print("dev-send: voting wallet configured, but its ID could not be cached", file=sys.stderr)
-
-
-def add_voter(host, port, wallet, key):
-    result = rpc(host, port, "wallet_add", wallet=wallet, key=key, work="false")
-    if result.get("account") != GENESIS_ACCOUNT:
-        raise ValueError("node did not add the dev genesis voter")
-
-
-def confirm(host, port, reference):
-    def is_confirmed():
-        return rpc(host, port, "block_info", timeout=3, hash=reference).get("confirmed") == "true"
-
-    if is_confirmed():
-        return True
-    rpc(host, port, "block_confirm", timeout=3, hash=reference)
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
-        if is_confirmed():
-            return True
-        time.sleep(0.25)
-    return False
+    return "970C859B3BD7F4C702923C2C42BF145E0D041EDEEDA3C30DD03F472ED9AB9C0C"
 
 
 def raw_amount(value):
@@ -133,6 +62,7 @@ def send(host, port, target, amount):
     if rpc(host, port, "validate_account_number", account=target).get("valid") != "1":
         raise ValueError("invalid target account checksum")
 
+    key = dev_key()
     info = rpc(host, port, "account_info", account=GENESIS_ACCOUNT, representative="true")
     frontier = info.get("frontier", "")
     representative = info.get("representative", "")
@@ -144,25 +74,32 @@ def send(host, port, target, amount):
         raise ValueError("insufficient funds in the dev genesis account")
     next_balance = str(int(balance) - amount)
 
-    key = dev_key()
-    ensure_voting_wallet(host, port, key)
     signed = rpc(host, port, "block_create", type="state", json_block="true", key=key,
                  previous=frontier, representative=representative, balance=next_balance, link=target)
     expected_hash = signed.get("hash", "")
     block = signed.get("block")
-    if (not isinstance(block, dict) or not HASH.fullmatch(expected_hash)
-            or block.get("account") != GENESIS_ACCOUNT or block.get("previous") != frontier
-            or block.get("representative") != representative or block.get("balance") != next_balance
-            or block.get("type") != "state" or block.get("link_as_account") != target):
-        raise ValueError("node returned a block that does not match the requested send")
+    if not isinstance(block, dict):
+        raise ValueError("node returned no JSON block")
+    expected_link = rpc(host, port, "account_key", account=target).get("key", "")
+    mismatches = {
+        field: (block.get(field), expected)
+        for field, expected in {
+            "account": GENESIS_ACCOUNT,
+            "previous": frontier,
+            "representative": representative,
+            "balance": next_balance,
+            "type": "state",
+            "link": expected_link,
+            "link_as_account": target,
+        }.items()
+        if block.get(field) != expected
+    }
+    if not HASH.fullmatch(expected_hash) or mismatches:
+        raise ValueError(f"node returned an unexpected block (field: actual, expected): {mismatches}")
 
-    try:
-        result = rpc(host, port, "process", subtype="send", json_block="true", block=block)
-        if result.get("hash") != expected_hash:
-            raise ValueError("node did not return the expected hash")
-    except (OSError, http.client.HTTPException, ValueError) as exc:
-        raise ValueError(f"could not verify publication of {expected_hash}: {exc}. "
-                         "Check that reference on the node before trying again.") from exc
+    result = rpc(host, port, "process", subtype="send", json_block="true", block=block)
+    if result.get("hash") != expected_hash:
+        raise ValueError("node did not return the expected hash")
     return expected_hash
 
 
@@ -185,14 +122,7 @@ def main():
         print(f"dev-send: {exc}", file=sys.stderr)
         return 1
 
-    # Always report an accepted reference, even if confirmation takes longer.
-    print(reference, flush=True)
-    try:
-        if confirm(args.rpc_host, args.rpc_port, reference):
-            return 0
-    except (OSError, http.client.HTTPException, ValueError) as exc:
-        print(f"dev-send: confirmation check failed: {exc}", file=sys.stderr)
-    print("dev-send: send accepted but not yet confirmed; check this reference instead of resending", file=sys.stderr)
+    print(reference)
     return 0
 
 
