@@ -17,3 +17,10 @@ coverage/
 .idea/
 *.swp
 *.swo
+
+# Python
+__pycache__/
+
+# Local build artifacts and databases
+backend/wyrdcoin-backend
+*.db
