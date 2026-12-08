@@ -13,7 +13,7 @@ Commands:
 
 Options (for `generate`):
   --network, -n NAME     Network type: dev, test, beta, or live (default: dev)
-  --supply, -s NANO      Initial supply in nano (default: 1000000000)
+  --supply, -s NANO      Initial supply in nano (default: 100000000)
   --account ADDRESS      Account address to use for the genesis block
   --private-key HEX      Private key (hex) matching --account
   --yes, -y              Accept all defaults / reuse existing keypairs,
@@ -51,6 +51,8 @@ import os
 from pathlib import Path
 
 DEFAULT_RPC_URL = "http://[::1]:45000"
+NANO_RAW_RATIO = 10**30  # 1 nano = 10^30 raw units
+MAX_UINT128 = 2**128 - 1
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -113,12 +115,18 @@ def generate_genesis_keypair(nano_node: Path) -> dict:
 def generate_genesis_block(nano_node: Path, private_key: str, account: str, supply: int) -> dict:
     """Generate a genesis block using debug_bootstrap_generate and its private key."""
     print(f"\nGenerating genesis block...\n   Supply: {supply} nano\n   Account: {account}")
+    raw_balance = supply * NANO_RAW_RATIO
+    if raw_balance > MAX_UINT128:
+        print(f"Supply of {supply} nano overflows uint128; maximum is {MAX_UINT128 // NANO_RAW_RATIO} nano")
+        return {}
     code, stdout, stderr = run_command(
         [
             str(nano_node_binary(nano_node)),
             "--debug_bootstrap_generate",
             "--key",
             private_key,
+            "--balance",
+            str(raw_balance),
         ]
     )
     if code:
@@ -146,7 +154,7 @@ def generate_genesis_block(nano_node: Path, private_key: str, account: str, supp
             print(f"Node stderr:\n{stderr.strip()}")
         return {}
 
-    return {"genesis_block": blocks[0], "supply_nano": supply - 1, "all_blocks": blocks}
+    return {"genesis_block": blocks[0], "supply_nano": supply, "all_blocks": blocks}
 
 
 def get_network_type_map(network: str) -> tuple[str, str]:
@@ -155,7 +163,12 @@ def get_network_type_map(network: str) -> tuple[str, str]:
 
 
 def modify_source_code(
-    genesis_data: str, account: str, network: str, output_file: Path, private_key: str = ""
+    genesis_data: str,
+    account: str,
+    network: str,
+    output_file: Path,
+    private_key: str = "",
+    balance: str = "",
 ) -> bool:
     """Update existing network parameters for a generated genesis block.
 
@@ -267,6 +280,18 @@ def modify_source_code(
         if key_end < 0:
             raise ValueError(f"Could not locate the {network} public key initializer")
         content = content[:value_start] + f' "{genesis["source"]}"' + content[key_end:]
+
+    # Patch the per-network genesis supply constant alongside the genesis block.
+    if balance:
+        balance_declaration = f"char const * {network_name}_genesis_balance_data ="
+        balance_start = content.find(balance_declaration)
+        if balance_start < 0:
+            raise ValueError(f"Could not find the {network} genesis balance declaration")
+        value_start = balance_start + len(balance_declaration)
+        value_end = content.find(";", value_start)
+        if value_end < 0:
+            raise ValueError(f"Could not locate the {network} genesis balance initializer")
+        content = content[:value_start] + f' "{balance}"' + content[value_end:]
 
     # Validate the account before any disk write. The address encoding isn't
     # derivable from the public key text alone, so require it to match the block.
@@ -518,7 +543,7 @@ def main() -> int:
             return 1
         return 0
 
-    supply = 1_000_000_000
+    supply = 100_000_000
     network = (
         args.network or get_user_input("Network type (dev/test/beta/live)", "dev", non_interactive)
     ).lower()
@@ -563,7 +588,12 @@ def main() -> int:
 
     print("\nGenesis block generated:\n" + json.dumps(result["genesis_block"], indent=2))
     modify_source_code(
-        json.dumps(result["genesis_block"], indent=2), account, network, NETWORK_PARAMS_CPP, private_key
+        json.dumps(result["genesis_block"], indent=2),
+        account,
+        network,
+        NETWORK_PARAMS_CPP,
+        private_key,
+        balance=str(supply * NANO_RAW_RATIO),
     )
     print(f"\nModified file: {NETWORK_PARAMS_CPP}")
     if not rebuild_node():

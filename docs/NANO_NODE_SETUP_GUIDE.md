@@ -22,7 +22,7 @@ mkdir -p ~/nano_data/dev
 nano_node --initialize --data_path ~/nano_data/dev --network dev
 ```
 
-`dev` is the only supported daemon network until WYRDCOIN has its own production genesis and signers.
+`dev` and `beta` are the supported daemon networks; `live` and `test` are blocked until production genesis and signers are configured. For the beta network, see the [network fork status](NETWORK_FORK.md) — note that beta requires `--enable_voting` and RPC port 55000.
 
 ### 2. Start the RPC Daemon
 

@@ -24,3 +24,6 @@ __pycache__/
 # Local build artifacts and databases
 backend/wyrdcoin-backend
 *.db
+
+# Genesis/epoch private keypairs — never commit (only public keys + signed genesis)
+genesis_*_keypair.json
