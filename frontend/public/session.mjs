@@ -4,6 +4,8 @@ import {createClaimQueue} from './claim-queue.mjs';
 import {createEnrollmentPayload, enrollmentPath, saveEnrollment} from './enrollment-client.mjs';
 import {createHistoryView, fetchHistoryPage} from './history.mjs';
 import {createIncomingView, readWalletFunds} from './incoming.mjs';
+import {createLiveUpdates} from './live-updates.mjs';
+import {createPendingView} from './pending.mjs';
 import {createPassphraseDialog} from './passphrase-dialog.mjs';
 import {createSendView} from './send.mjs';
 import {createWalletPreferences} from './wallet-preferences.mjs';
@@ -33,7 +35,14 @@ const queueSection = document.querySelector('#claim-queue');
 const lockButton = document.querySelector('#claim-queue-stop');
 const sendSection = document.querySelector('#wallet-send');
 const incomingList = document.querySelector('#incoming-entries');
+const liveStatus = document.querySelector('#live-status');
+const pendingView = createPendingView({
+  section: document.querySelector('#wallet-pending'),
+  list: document.querySelector('#pending-entries'),
+});
 let walletOperation;
+let liveUpdates;
+let liveIncoming;
 
 // Own the page's write flow from prepare through review and reconciliation.
 function beginOperation(kind) {
@@ -96,8 +105,10 @@ function clearWallet(preserveUnlock = false) {
   wallet.hidden = true;
   if (setup) setup.hidden = true;
   if (overview) overview.hidden = true;
+  liveUpdates?.stop();
   historyView?.reset();
   incomingView?.reset();
+  pendingView.reset();
   claimQueue?.reset(preserveUnlock);
   preferences?.reset();
   sendView?.reset();
@@ -123,6 +134,7 @@ sessionEvents.addEventListener('signed-out', showSignedOut);
 
 function renderFunds(account, expectedId) {
   const {balance, incoming, total} = readWalletFunds(account, expectedId);
+  liveIncoming = incoming;
   walletTotal.textContent = formatWyrd(total);
   walletBalance.textContent = formatWyrd(balance);
   walletIncoming.textContent = formatWyrd(incoming);
@@ -138,6 +150,36 @@ async function refreshBalance(accountId, signal) {
   if (hasIncoming) await incomingView.refresh(accountId, signal, hasIncoming);
   else incomingView.setAccount(accountId, hasIncoming);
   return balance;
+}
+
+// Apply a live balance push. Active send and claim flows own the display and
+// refresh themselves, so live updates are skipped while one is running; the
+// next snapshot after a reconnect resynchronizes the page.
+function applyLiveBalance(funds) {
+  const accountId = walletAccount.textContent;
+  if (walletOperation || overview.hidden || funds.id !== accountId) return;
+  const previous = liveIncoming;
+  const {balance, incoming, hasIncoming} = renderFunds(funds, accountId);
+  sendView.updateBalance(balance, incoming);
+  if (incoming === previous) return;
+  if (hasIncoming) void incomingView.refresh(accountId, new AbortController().signal, true);
+  else incomingView.setAccount(accountId, false);
+}
+
+function startLiveUpdates() {
+  liveUpdates?.stop();
+  liveUpdates = createLiveUpdates({
+    onMessage(update) {
+      if (update.type === 'pending' || update.type === 'snapshot') pendingView.setPending(update.pending);
+      if (update.type === 'balance' || update.type === 'snapshot') applyLiveBalance(update.balance);
+    },
+    onStatus(state) {
+      if (!liveStatus) return;
+      liveStatus.textContent = state === 'reconnecting' ? copy.liveUpdatesReconnecting
+        : state === 'unavailable' ? copy.liveUpdatesUnavailable : '';
+    },
+  });
+  liveUpdates.start();
 }
 
 async function refreshAfterClaim(accountId, operationSignal, checkHistory) {
@@ -204,6 +246,7 @@ async function checkSession(setupMessage = '') {
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
       overview.hidden = false;
+      startLiveUpdates();
     }
     status.textContent = '';
   } catch (error) {

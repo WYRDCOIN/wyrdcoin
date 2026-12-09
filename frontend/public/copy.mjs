@@ -152,6 +152,17 @@ export const copy = {
   preferenceLoadFailed: "Couldn’t load the automatic acceptance preference. Reload to try again.",
   preferenceSaveFailed: "Couldn’t verify the saved preference. Automatic acceptance is off for this page; reload to check.",
 
+  // Live updates
+  pendingRequests: "Pending requests",
+  pendingType: "Type",
+  pendingTransfer: "Transfer",
+  pendingClaim: "Claim",
+  pendingRecipient: "Recipient",
+  pendingSource: "Claim source",
+  pendingExpires: "Expires",
+  liveUpdatesReconnecting: "Live updates disconnected. Reconnecting…",
+  liveUpdatesUnavailable: "Live updates aren’t available in this browser. Reload the page to refresh your wallet.",
+
   // Page labels
   wyrdcoin: "WYRDCOIN",
   wyrdcoinWallet: "WYRDCOIN wallet",

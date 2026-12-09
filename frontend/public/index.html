@@ -45,6 +45,11 @@
             <dt data-text="incoming"></dt>
             <dd id="wallet-incoming" data-wallet-data></dd>
           </dl>
+          <p id="live-status" role="status"></p>
+          <section id="wallet-pending" aria-labelledby="pending-heading" hidden>
+            <h3 id="pending-heading" data-text="pendingRequests"></h3>
+            <ul id="pending-entries" class="history-entries"></ul>
+          </section>
           <section id="claim-queue" aria-labelledby="incoming-heading">
             <h3 id="incoming-heading" data-text="incomingTransfers"></h3>
             <p><label class="checkbox-target"><input id="claim-queue-auto" type="checkbox"> <span data-text="autoClaimPreference"></span></label></p>

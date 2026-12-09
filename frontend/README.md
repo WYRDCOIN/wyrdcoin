@@ -6,6 +6,10 @@ The dashboard shows your exact balance, public account ID, and wallet lock state
 
 A successful send or claim keeps the wallet unlocked across reloads in the same tab for up to one week, even with automatic claiming off. Use **Lock** before leaving a shared browser. Turning off automatic claiming or signing out also clears the saved unlock. Using an existing unlock does not restart the timer or extend your sign-in session. If browser storage is blocked, the unlock only lasts while the page remains open.
 
+## Live updates
+
+After your wallet loads, the dashboard opens an authenticated same-origin WebSocket at `/api/ws` (the contract is documented in [backend/docs/api.md](../backend/docs/api.md)). A first `snapshot` message seeds the page, then `balance` and `pending` deltas keep the overview, the incoming list, and the pending-requests list current without a refresh. If the connection drops, the client reconnects with backoff and resynchronizes from the next `snapshot`; the page stays fully usable in the meantime, and browsers without WebSocket support simply keep the manual refresh behavior. Active send and claim flows own their own display, so live pushes are skipped while one is running.
+
 ## Local preview
 
 1. Run `make run` from `backend/` (see the [backend setup guide](../backend/README.md)). The Go API listens privately on `127.0.0.1:8080`.
