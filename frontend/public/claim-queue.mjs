@@ -19,14 +19,13 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     onLockChange(!session?.ready);
   }
 
-  function lock(message, preserveUnlock = false) {
+  function lock(preserveUnlock = false) {
     if (!preserveUnlock) clearWalletUnlock();
     const previous = session;
     session = undefined;
     clearTimeout(previous?.timer);
     clearTimeout(poll);
     previous?.controller.abort();
-    if (message) status.textContent = message;
     render();
   }
 
@@ -45,7 +44,7 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
   function setEnabled(value) {
     const wasEnabled = enabled;
     enabled = value;
-    if (!enabled && wasEnabled) lock(copy.autoClaimDisabled);
+    if (!enabled && wasEnabled) lock();
     else if (enabled && !wasEnabled) schedule(0);
   }
 

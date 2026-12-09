@@ -57,7 +57,6 @@ export const copy = {
   transferCanceled: "Transfer canceled.",
 
   // Accepting incoming transfers and lock state
-  autoClaimDisabled: "Automatic acceptance stopped. Any acceptance already submitted may still complete.",
   walletLockTimedOut: "Wallet locked: unlock timed out.",
   preparingNextClaim: (accepted) => `Incoming transfers accepted: ${accepted}. Preparing the next one…`,
   generatingClaimWork: (accepted) => `Incoming transfers accepted: ${accepted}. Getting the next one ready…`,
@@ -150,7 +149,6 @@ export const copy = {
 
   // Preferences
   autoClaimPreference: "Automatically accept while the wallet is unlocked",
-  unlockDuration: "After a send or acceptance, the wallet stays unlocked across reloads in this tab for up to one week. Use Lock on a shared device.",
   preferenceLoadFailed: "Couldn’t load the automatic acceptance preference. Reload to try again.",
   preferenceSaveFailed: "Couldn’t verify the saved preference. Automatic acceptance is off for this page; reload to check.",
 
