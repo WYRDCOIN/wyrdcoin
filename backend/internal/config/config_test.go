@@ -9,7 +9,7 @@ import (
 // envKeys lists every environment variable LoadConfig reads. Tests clear these
 // so that a developer's shell environment cannot leak into assertions.
 var envKeys = []string{
-	"APP_NAME", "APP_ENV",
+	"APP_NAME", "APP_ENV", "APP_ENV_FILE",
 	"SERVER_HOST", "SERVER_PORT",
 	"DATABASE_DSN",
 	"NANO_RPC_URL", "NANO_BLOCK_CONFIRMATIONS",
@@ -338,6 +338,59 @@ func TestLoadConfigUsesDefaultEnvFile(t *testing.T) {
 	}
 	if c.App.Name != "from-workdir" {
 		t.Errorf("App.Name = %q, want %q", c.App.Name, "from-workdir")
+	}
+}
+
+func TestLoadConfigUsesSelectedEnvFile(t *testing.T) {
+	clearEnv(t)
+
+	profile := writeEnvFile(t, "APP_ENV=beta\nNANO_RPC_URL=http://[::1]:55000\nDATABASE_DSN=wyrd-beta.db\n")
+	t.Setenv("APP_ENV_FILE", profile)
+
+	c, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig() error = %v", err)
+	}
+	if c.App.Environment != "beta" {
+		t.Errorf("App.Environment = %q, want beta", c.App.Environment)
+	}
+	if c.Nano.RPCURL != "http://[::1]:55000" {
+		t.Errorf("Nano.RPCURL = %q, want beta node endpoint", c.Nano.RPCURL)
+	}
+	if c.Database.DSN != "wyrd-beta.db" {
+		t.Errorf("Database.DSN = %q, want wyrd-beta.db", c.Database.DSN)
+	}
+}
+
+func TestBackendNodeProfiles(t *testing.T) {
+	profiles := []struct {
+		file        string
+		environment string
+		rpcURL      string
+		database    string
+	}{
+		{".env.dev.example", "dev", "http://[::1]:45000", "wyrd-dev.db"},
+		{".env.beta.example", "beta", "http://[::1]:55000", "wyrd-beta.db"},
+	}
+
+	for _, profile := range profiles {
+		t.Run(profile.environment, func(t *testing.T) {
+			clearEnv(t)
+			path := filepath.Join("..", "..", profile.file)
+			c, err := LoadConfigFrom(path)
+			if err != nil {
+				t.Fatalf("LoadConfigFrom(%q) error = %v", path, err)
+			}
+			if c.App.Environment != profile.environment {
+				t.Errorf("App.Environment = %q, want %q", c.App.Environment, profile.environment)
+			}
+			if c.Nano.RPCURL != profile.rpcURL {
+				t.Errorf("Nano.RPCURL = %q, want %q", c.Nano.RPCURL, profile.rpcURL)
+			}
+			if c.Database.DSN != profile.database {
+				t.Errorf("Database.DSN = %q, want %q", c.Database.DSN, profile.database)
+			}
+		})
 	}
 }
 

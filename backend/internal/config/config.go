@@ -99,13 +99,13 @@ func DefaultConfig() *Config {
 }
 
 // DefaultEnvFile is the dotenv file LoadConfig reads from the working
-// directory.
+// directory when APP_ENV_FILE is not set.
 const DefaultEnvFile = ".env"
 
 // LoadConfig loads configuration from environment variables, seeding them
-// from DefaultEnvFile when it exists.
+// from APP_ENV_FILE or DefaultEnvFile when the selected file exists.
 func LoadConfig() (*Config, error) {
-	return LoadConfigFrom(DefaultEnvFile)
+	return LoadConfigFrom(getEnv("APP_ENV_FILE", DefaultEnvFile))
 }
 
 // LoadConfigFrom loads configuration from environment variables, seeding them

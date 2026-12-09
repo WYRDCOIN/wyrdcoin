@@ -16,7 +16,7 @@ cd node
 ./nano-node/nano_node --data_path ./nano_data/wyrd-dev --network dev --daemon --config rpc.enable=true
 ```
 
-Set `NANO_RPC_URL` for the dev node and a fresh `DATABASE_DSN` (e.g. `wyrd-dev.db`) in `backend/.env`; see [`.env.example`](.env.example). Do not reuse a database with pre-fork wallet enrollments. See the [network fork notes](../docs/NETWORK_FORK.md).
+Use the [dev backend profile](.env.dev.example) with the local dev node; it points at `http://[::1]:45000` and uses a separate `wyrd-dev.db`. Do not reuse a database with pre-fork wallet enrollments. See the [network fork notes](../docs/NETWORK_FORK.md).
 
 ### Start the backend
 
@@ -44,7 +44,20 @@ It returns `200` when the db and the node RPC are reachable, or `503` with the s
 
 ## Configuration
 
-See the comments in [`.env.example`](.env.example) for settings and deployment guidance.
+The backend includes separate [dev](.env.dev.example) and [beta](.env.beta.example) profiles. They point to the corresponding local node RPC ports (`45000` for dev and `55000` for beta) and use separate databases. Keep the dev and beta data separate.
+
+Copy the profile you want to run to a private local config file (`.env.*.local` is ignored by Git), add Discord credentials there if sign-in is needed, and set `APP_ENV_FILE` when starting the backend:
+
+```sh
+cp .env.dev.example .env.dev.local
+APP_ENV_FILE=.env.dev.local make run
+
+# For beta instead:
+cp .env.beta.example .env.beta.local
+APP_ENV_FILE=.env.beta.local make run
+```
+
+`APP_ENV_FILE` selects the dotenv file in place of the default `.env`; environment variables already set in the process take precedence. The generic [`.env.example`](.env.example) remains available for custom configurations.
 
 ## Tests and API reference
 
