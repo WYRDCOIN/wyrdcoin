@@ -1,0 +1,2 @@
+- update the backend to have a dev & beta env to match pointing to dev & beta nano nodes.
+- update deploy to bundle up server deployment into 2 docker containers: 1 for the node & one for the frontend and backend together.

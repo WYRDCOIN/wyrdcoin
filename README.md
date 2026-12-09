@@ -63,6 +63,20 @@ wyrdcoin/
 
 For private staging on the NAS, see the [deployment runbook](deploy/README.md).
 
+To run the local wallet stack, initialize and build the bundled node first
+(`git submodule update --init --recursive node/nano-node`), and install Go, a C
+compiler, and NGINX. Then start all three services with one command from the
+repository root:
+
+```bash
+./dev.sh
+```
+
+The launcher runs the dev node, Go backend, and NGINX together; open
+[http://localhost:8000](http://localhost:8000) and press Ctrl-C to stop them.
+The node data is kept in `node/nano_data/dev`; backend settings (including
+optional Discord credentials) are loaded from `backend/.env` when present.
+
 ```bash
 # Clone and setup
 git clone <repo>
