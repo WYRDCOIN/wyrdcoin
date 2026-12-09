@@ -21,6 +21,7 @@ import (
 	"github.com/wyrdcoin/backend/internal/config"
 	"github.com/wyrdcoin/backend/internal/db"
 	apperrors "github.com/wyrdcoin/backend/internal/errors"
+	"github.com/wyrdcoin/backend/internal/liveupdates"
 	"github.com/wyrdcoin/backend/internal/logging"
 	"github.com/wyrdcoin/backend/internal/services"
 	"github.com/wyrdcoin/backend/middleware"
@@ -32,6 +33,7 @@ type Application struct {
 	logger *logging.Logger
 	db     *db.Service
 	nano   *blockchain.Service
+	live   *liveupdates.Service
 	router http.Handler
 }
 
@@ -109,8 +111,10 @@ func NewApplication() (*Application, error) {
 		authHandler.SecureCookie = strings.HasPrefix(cfg.Discord.RedirectURI, "https://")
 	}
 	enrollment := &handlers.EnrollmentHandler{Enrollment: services.NewWalletEnrollment(app.db.Connection().DB())}
-	mux := api.SetupRoutesWithEnrollment(authHandler, handlers.NewWalletHandler(walletService),
-		handlers.NewTransferHandler(transferService), enrollment, sessions, users)
+	app.live = liveupdates.NewService(walletService, transferService)
+	transferService.SetLiveNotifier(app.live)
+	mux := api.SetupRoutesWithLiveUpdates(authHandler, handlers.NewWalletHandler(walletService),
+		handlers.NewTransferHandler(transferService), enrollment, app.live, sessions, users)
 	mux.Handle("/health", handlers.NewHealthHandler(app.db.Ping, app.nano.HealthCheck))
 	app.router = middleware.LogRequests(logger, mux)
 	return app, nil
@@ -122,7 +126,7 @@ func (app *Application) Close() error {
 		return nil
 	}
 
-	return errors.Join(app.nano.Close(), app.db.Close(), app.logger.Close())
+	return errors.Join(app.live.Close(), app.nano.Close(), app.db.Close(), app.logger.Close())
 }
 
 // Run starts the HTTP server and drains active requests on shutdown.
@@ -136,6 +140,7 @@ func (app *Application) Run() error {
 		return apperrors.Wrap("server failed to listen", http.StatusServiceUnavailable, err)
 	}
 	server := &http.Server{Handler: app.router, ReadHeaderTimeout: 5 * time.Second}
+	go app.live.Run(ctx)
 	app.logger.Info("Server listening on %s", listener.Addr())
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.Serve(listener) }()

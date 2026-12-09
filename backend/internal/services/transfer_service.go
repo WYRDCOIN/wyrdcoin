@@ -40,11 +40,33 @@ type TransferRequest struct {
 	Amount    string
 }
 
+// LiveNotifier receives a notification whenever a user's live wallet state
+// may have changed, such as after preparing or submitting a transfer or
+// claim. Implementations must not block the calling request.
+type LiveNotifier interface {
+	Notify(userID int64)
+}
+
 // TransferService validates and submits signed Nano transfers for a user.
 type TransferService struct {
 	users        TransferUserStore
 	transactions TransferStore
 	blockchain   NanoTransferClient
+	liveNotifier LiveNotifier
+}
+
+// SetLiveNotifier attaches an optional live-update notifier. Passing nil
+// disables notifications.
+func (s *TransferService) SetLiveNotifier(notifier LiveNotifier) {
+	s.liveNotifier = notifier
+}
+
+// notifyLive asks the live notifier to refresh the user's live state, if one
+// is attached. Notification failures must not fail wallet operations.
+func (s *TransferService) notifyLive(userID int64) {
+	if s.liveNotifier != nil {
+		s.liveNotifier.Notify(userID)
+	}
 }
 
 // NewTransferService constructs a transfer service backed by user and

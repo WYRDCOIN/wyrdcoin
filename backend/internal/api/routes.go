@@ -44,6 +44,19 @@ func SetupRoutesWithTransfers(authHandler *handlers.AuthHandler, walletHandler *
 
 // SetupRoutesWithEnrollment adds the wallet account enrollment API.
 func SetupRoutesWithEnrollment(authHandler *handlers.AuthHandler, walletHandler *handlers.WalletHandler, transferHandler *handlers.TransferHandler, enrollment *handlers.EnrollmentHandler, sessions auth.SessionStore, userLookup ...WalletUserResolver) *http.ServeMux {
+	return SetupRoutesWithLiveUpdates(authHandler, walletHandler, transferHandler, enrollment, nil, sessions, userLookup...)
+}
+
+// LiveUpdates serves the authenticated WebSocket endpoint that streams live
+// wallet state to browser clients.
+type LiveUpdates interface {
+	ServeHTTP(http.ResponseWriter, *http.Request)
+}
+
+// SetupRoutesWithLiveUpdates adds the live-update WebSocket endpoint. Passing
+// a nil live handler leaves /ws unavailable rather than exposing an
+// unconfigured route.
+func SetupRoutesWithLiveUpdates(authHandler *handlers.AuthHandler, walletHandler *handlers.WalletHandler, transferHandler *handlers.TransferHandler, enrollment *handlers.EnrollmentHandler, live LiveUpdates, sessions auth.SessionStore, userLookup ...WalletUserResolver) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	register := func(pattern string, handler http.HandlerFunc, method string) {
@@ -178,5 +191,11 @@ func SetupRoutesWithEnrollment(authHandler *handlers.AuthHandler, walletHandler 
 		protected.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("/wallet/{accountId}/transfer", registerTransfer)
+	if live != nil {
+		var protected http.Handler = live
+		protected = resolveWalletUser(protected)
+		protected = middleware.RequireAuthWithCookie(sessions, sessionCookieName, protected)
+		mux.HandleFunc("/ws", protected.ServeHTTP)
+	}
 	return mux
 }

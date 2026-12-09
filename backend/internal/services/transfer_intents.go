@@ -94,6 +94,7 @@ func (s *TransferService) PrepareTransfer(ctx context.Context, userID int64, acc
 	if err := s.transferIntents().insert(ctx, transferHash, userID, user.NanoAccount, request, block, expiresAt); err != nil {
 		return nil, fmt.Errorf("store transfer intent: %w", err)
 	}
+	s.notifyLive(userID)
 	return &TransferTemplate{TransferID: transferID, ExpiresAt: expiresAt, WorkRoot: frontier, WorkThreshold: workThreshold, Block: block}, nil
 }
 
@@ -150,6 +151,7 @@ func (s *TransferService) SubmitPreparedTransfer(ctx context.Context, userID int
 	if err := s.RecordTransaction(ctx, userID, hash); err != nil {
 		return hash, err
 	}
+	s.notifyLive(userID)
 	return hash, nil
 }
 

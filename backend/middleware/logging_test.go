@@ -3,9 +3,11 @@ package middleware
 import (
 	"bytes"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -116,5 +118,83 @@ func TestLogRequestsRecordsFinalStatus(t *testing.T) {
 				t.Errorf("log = %q, want %q and no raw path", got, want)
 			}
 		})
+	}
+}
+
+// syncBuffer guards a log buffer written by server goroutines.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestLogRequestsSupportsProtocolUpgrade(t *testing.T) {
+	out := &syncBuffer{}
+	cfg := logging.DefaultConfig()
+	cfg.Stdout = out
+	logger, err := logging.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := logger.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			t.Error("response writer does not implement http.Hijacker")
+			http.Error(w, "upgrade unsupported", http.StatusInternalServerError)
+			return
+		}
+		conn, _, err := hijacker.Hijack()
+		if err != nil {
+			t.Errorf("Hijack() error = %v", err)
+			return
+		}
+		_, _ = conn.Write([]byte("HTTP/1.1 101 Switching Protocols\r\nSec-Websocket-Version: 13\r\n\r\n"))
+		_ = conn.Close()
+	})
+	server := httptest.NewServer(LogRequests(logger, mux))
+	t.Cleanup(server.Close)
+
+	conn, err := net.Dial("tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	request := "GET /ws HTTP/1.1\r\nHost: " + server.Listener.Addr().String() + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"
+	if _, err := conn.Write([]byte(request)); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	response := make([]byte, 128)
+	n, err := conn.Read(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(response[:n]), "HTTP/1.1 101") {
+		t.Fatalf("upgrade response = %q", response[:n])
+	}
+	// The request is logged after the handler returns, so wait for the line.
+	deadline := time.Now().Add(2 * time.Second)
+	for !strings.Contains(out.String(), "status=101") && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := out.String(); !strings.Contains(got, "route=\"/ws\" status=101") {
+		t.Errorf("log = %q, want status=101", got)
 	}
 }

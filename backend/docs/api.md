@@ -231,3 +231,55 @@ After computing work and signing the prepared block locally, submit only the `tr
 The hash is returned by Nano RPC and recorded in the user's transaction history. A stale frontier returns `400 Bad Request`; an invalid, expired, consumed, or user/account-mismatched transfer ID returns `409 Conflict`. Clients should prepare a new intent after a stale response. If node submission succeeds but database recording fails, the API reports an internal error; check on-chain status before retrying.
 
 Malformed JSON, missing fields, invalid recipient/amount, or insufficient balance returns `400 Bad Request`. Missing/invalid session or an authenticated identity without a registered application user returns `401 Unauthorized`. Unsupported methods return `405 Method Not Allowed`; unavailable dependencies return `503 Service Unavailable`. Request bodies are limited to 64 KiB.
+
+## Live updates (WebSocket)
+
+`GET /ws` on the private listener, `GET /api/ws` through NGINX. This endpoint upgrades to a WebSocket and pushes live changes to the authenticated user's wallet state. It requires the same `wyrdcoin_session` cookie as the other authenticated routes; unauthenticated handshakes receive `401 Unauthorized` before the upgrade. Browsers are subject to the same-origin check: a handshake with a cross-site `Origin` header receives `403 Forbidden`. Non-browser clients may omit `Origin`.
+
+The server sends no subprotocol negotiation and accepts no application messages. Any message received from the client closes the connection with status 1008 (policy violation). Clients are write-only consumers.
+
+### Message shapes
+
+Every message is a JSON object with a `type` field.
+
+- `snapshot` — sent once immediately after the handshake:
+  ```json
+  {
+    "type": "snapshot",
+    "balance": { "id": "wyrd_...", "balance": "100", "incoming": "40", "total": "140" },
+    "pending": []
+  }
+  ```
+  `balance` matches the funds fields of the wallet overview. `pending` is an array of pending requests (see below).
+- `balance` — sent when the user's balance or incoming amount changes:
+  ```json
+  { "type": "balance", "balance": { "id": "wyrd_...", "balance": "60", "incoming": "0", "total": "60" } }
+  ```
+- `pending` — sent when the user's prepared-but-unsubmitted transfer or claim intents change:
+  ```json
+  {
+    "type": "pending",
+    "pending": [
+      {
+        "type": "transfer",
+        "account": "wyrd_...",
+        "recipient": "wyrd_...",
+        "amount": "40",
+        "expires_at": "2026-12-09T19:00:00.000000000Z"
+      }
+    ]
+  }
+  ```
+  Pending requests are transfer intents first, then claim intents, each ordered by expiry. A claim intent uses `"type": "claim"` and carries `source_reference` (the account being claimed from) instead of `recipient`. Intent tokens and hashes are never exposed; only fields the preparing client already knows.
+- `error` — sent when the server cannot produce a snapshot (for example the node is unreachable). The message is generic and does not expose internal details:
+  ```json
+  { "type": "error", "message": "wallet state is unavailable" }
+  ```
+
+### Behavior and limits
+
+- State is pushed both when the user's own requests change it and when the periodic refresh (every 5 seconds by default) observes a change, so other clients and out-of-band updates are covered.
+- Only changed data is sent: `balance` messages carry just the funds object and `pending` messages just the pending array.
+- Each connection buffers up to 32 outbound messages. A client that falls behind is disconnected so it can resync with a fresh `snapshot`.
+- The server pings every 54 seconds and closes connections that do not respond within 60 seconds. Clients should handle reconnection and treat the next `snapshot` as authoritative.
+- Inbound frame sizes are capped at 512 bytes; the cap exists because the server reads no application data.

@@ -34,6 +34,16 @@ func WithWalletUserID(ctx context.Context, userID int64) context.Context {
 	return context.WithValue(ctx, walletUserIDContextKey{}, userID)
 }
 
+// WalletUserID returns the persistent application user ID attached by
+// WithWalletUserID. It reports false when the context carries no user.
+func WalletUserID(ctx context.Context) (int64, bool) {
+	if ctx == nil {
+		return 0, false
+	}
+	userID, ok := ctx.Value(walletUserIDContextKey{}).(int64)
+	return userID, ok && userID > 0
+}
+
 // WalletHandler serves authenticated wallet read endpoints.
 type WalletHandler struct {
 	BaseHandler

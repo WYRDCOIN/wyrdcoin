@@ -1,7 +1,10 @@
 package middleware
 
 import (
+	"bufio"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"time"
 
@@ -37,7 +40,8 @@ func logRequests(logger *logging.Logger, next http.Handler, now func() time.Time
 
 type loggedResponse struct {
 	http.ResponseWriter
-	status int
+	status   int
+	hijacked bool
 }
 
 func (w *loggedResponse) WriteHeader(status int) {
@@ -59,6 +63,25 @@ func (w *loggedResponse) Write(p []byte) (int, error) {
 
 // Unwrap preserves access to the underlying writer via http.ResponseController.
 func (w *loggedResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Hijack supports protocol upgrades such as WebSockets. The upgrade response
+// is written directly on the hijacked connection, so the request is recorded
+// as a protocol switch.
+func (w *loggedResponse) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hijacker, ok := w.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, fmt.Errorf("response writer does not support hijacking")
+	}
+	conn, reader, err := hijacker.Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	w.hijacked = true
+	if w.status == 0 {
+		w.status = http.StatusSwitchingProtocols
+	}
+	return conn, reader, nil
+}
 
 func (w *loggedResponse) FlushError() error {
 	err := http.NewResponseController(w.ResponseWriter).Flush()

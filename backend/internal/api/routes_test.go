@@ -332,3 +332,49 @@ func TestProtectedPrefixIsUnavailableUntilConfigured(t *testing.T) {
 		t.Errorf("protected prefix status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
 	}
 }
+
+type routeLiveUpdates struct {
+	called  bool
+	gotUser int64
+}
+
+func (l *routeLiveUpdates) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	l.called = true
+	l.gotUser, _ = handlers.WalletUserID(r.Context())
+	w.WriteHeader(http.StatusSwitchingProtocols)
+}
+
+func TestLiveUpdatesRouteRequiresAuthAndDispatch(t *testing.T) {
+	sessions := auth.NewMemorySessionStore()
+	user, err := sessions.Create(models.DiscordUser{DiscordID: "discord-ws"}, time.Hour)
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	live := &routeLiveUpdates{}
+	mux := SetupRoutesWithLiveUpdates(nil, nil, nil, nil, live, sessions, routeWalletUsers{})
+
+	unauthorized := httptest.NewRecorder()
+	mux.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/ws", nil))
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Errorf("unauthenticated status = %d, want 401", unauthorized.Code)
+	}
+	if live.called {
+		t.Error("live updates handler ran without authentication")
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/ws", nil)
+	request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: user.SessionToken})
+	mux.ServeHTTP(httptest.NewRecorder(), request)
+	if !live.called || live.gotUser != 7 {
+		t.Errorf("live updates dispatch = called:%v user:%d, want called:true user:7", live.called, live.gotUser)
+	}
+}
+
+func TestLiveUpdatesRouteUnavailableWithoutHandler(t *testing.T) {
+	mux := SetupRoutesWithWallet(nil, nil, auth.NewMemorySessionStore())
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/ws", nil))
+	if recorder.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want 404", recorder.Code)
+	}
+}

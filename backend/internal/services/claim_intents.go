@@ -116,6 +116,7 @@ func (s *TransferService) PrepareClaim(ctx context.Context, userID int64, accoun
 		hash, userID, account, reference, incoming.String(), marshalTransferBlock(block), expiry.UnixMilli()); err != nil {
 		return nil, fmt.Errorf("store claim intent: %w", err)
 	}
+	s.notifyLive(userID)
 	return &ClaimTemplate{ClaimID: id, ExpiresAt: expiry, Amount: incoming.String(), Previous: previous,
 		Representative: representative, WorkRoot: root, WorkThreshold: threshold, Block: block}, nil
 }
@@ -206,6 +207,7 @@ func (s *TransferService) SubmitPreparedClaim(ctx context.Context, userID int64,
 		}
 		return "", fmt.Errorf("publish claim: %w", err)
 	}
+	s.notifyLive(userID)
 	// Wallet history is read from the ledger, including unconfirmed entries.
 	return hash, nil
 }
