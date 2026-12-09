@@ -28,6 +28,9 @@ COPY frontend/public/ ./frontend/public/
 COPY bin/wyrdcoin-backend /usr/local/bin/wyrdcoin-backend
 COPY supervisord.conf /etc/supervisord.conf
 COPY bin/wallet-entrypoint /usr/local/bin/wallet-entrypoint
-RUN chmod 0755 /usr/local/bin/wallet-entrypoint
+# The nginx worker runs as 10002 and must be able to read the frontend
+# assets regardless of the permissions they had in the build context.
+RUN chmod -R a+rX /opt/wyrdcoin/frontend \
+    && chmod 0755 /usr/local/bin/wallet-entrypoint
 USER 10002:10002
 ENTRYPOINT ["/usr/local/bin/wallet-entrypoint"]

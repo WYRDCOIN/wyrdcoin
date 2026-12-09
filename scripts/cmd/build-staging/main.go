@@ -128,7 +128,9 @@ func run() int {
 	// entrypoint. Serve only committed public assets, not local state.
 	archive := exec.Command("git", "-C", repo, "archive", parent)
 	archive.Args = append(archive.Args, archivePaths...)
-	extract := exec.Command("tar", "-xf", "-", "-C", source)
+	// `-p` keeps the committed file modes; the builder's umask would
+	// otherwise strip the read bits the container nginx user needs.
+	extract := exec.Command("tar", "-p", "-xf", "-", "-C", source)
 	archiveOut, err := archive.StdoutPipe()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Could not pipe git archive: %v\n", err)

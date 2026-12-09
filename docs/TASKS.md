@@ -1,1 +1,0 @@
-- update deploy to bundle up server deployment into 2 docker containers: 1 for the node & one for the frontend and backend together.
