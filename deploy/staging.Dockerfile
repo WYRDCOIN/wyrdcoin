@@ -2,23 +2,32 @@
 FROM debian:trixie-slim AS node
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libbz2-1.0 liblzma5 libzstd1 zlib1g \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /var/lib/wyrdcoin-node/data \
+    && chown -R 10001:10001 /var/lib/wyrdcoin-node
 COPY bin/nano_node /usr/local/bin/nano_node
 ENV HOME=/var/lib/wyrdcoin-node/data
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/nano_node"]
 
-FROM debian:trixie-slim AS backend
+FROM debian:trixie-slim AS wallet
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-COPY bin/wyrdcoin-backend /usr/local/bin/wyrdcoin-backend
-USER 10002:10002
-ENTRYPOINT ["/usr/local/bin/wyrdcoin-backend"]
-
-FROM nginx:stable-alpine AS web
+    && apt-get install -y --no-install-recommends ca-certificates nginx supervisor \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /var/lib/wyrdcoin-wallet/data \
+        /opt/wyrdcoin/logs \
+        /tmp/wyrdcoin-nginx-client_body \
+        /tmp/wyrdcoin-nginx-proxy \
+        /tmp/wyrdcoin-nginx-fastcgi \
+        /tmp/wyrdcoin-nginx-uwsgi \
+        /tmp/wyrdcoin-nginx-scgi \
+    && chown -R 10002:10002 /var/lib/wyrdcoin-wallet /opt/wyrdcoin/logs /tmp/wyrdcoin-nginx-*
 WORKDIR /opt/wyrdcoin
 COPY nginx-staging.conf ./nginx.conf
 COPY frontend/public/ ./frontend/public/
-USER nginx
-ENTRYPOINT ["nginx", "-p", "/opt/wyrdcoin/", "-c", "nginx.conf", "-g", "daemon off;"]
+COPY bin/wyrdcoin-backend /usr/local/bin/wyrdcoin-backend
+COPY supervisord.conf /etc/supervisord.conf
+COPY bin/wallet-entrypoint /usr/local/bin/wallet-entrypoint
+RUN chmod 0755 /usr/local/bin/wallet-entrypoint
+USER 10002:10002
+ENTRYPOINT ["/usr/local/bin/wallet-entrypoint"]

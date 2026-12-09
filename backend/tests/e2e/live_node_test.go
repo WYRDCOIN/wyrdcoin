@@ -29,7 +29,7 @@ const (
 	recipient               = "wyrd_3xkm8hx881xpnayyzoyy7dwcnjiwp35wshrktmpx79qmp9otew5d3trwtsbs"
 	// Fork development-network fixture key, matching genesis_dev_keypair.json
 	// and the dev_private_key_data/dev_public_key_data entries in
-	// network_params.cpp (kept in sync by generate_genesis.py).
+	// network_params.cpp (kept in sync by scripts/cmd/generate-genesis).
 	// Never send this to an external RPC endpoint.
 	devGenesisKey = "184FBF7A757BF58B623ABD54122D51395BE7C099F440AC5A12CDF753A2DD6608"
 )

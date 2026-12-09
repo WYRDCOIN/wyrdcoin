@@ -1,6 +1,6 @@
 # Private WYRDCOIN staging on the NAS
 
-This runs a **dev ledger with public fixture keys**. Use disposable wallets and no real funds. The wallet is reachable via an SSH tunnel, not a public listener. The three host listeners are loopback-only (wallet `18080`, backend `18081`, RPC `24500`); node peering and UPnP are disabled. Do not proxy or forward the RPC port. See [the network launch checklist](../docs/NETWORK_FORK.md) for public launch prerequisites.
+This deploys a **dev ledger with public fixture keys** in two long-running containers: one node and one wallet container with the frontend (NGINX) and backend (Go) supervised together. Use disposable wallets and no real funds. The wallet is reachable via an SSH tunnel, not a public listener. The three host listeners are loopback-only (wallet `18080`, backend `18081`, RPC `24500`); node peering and UPnP are disabled. Do not proxy or forward the RPC port. See [the network launch checklist](../docs/NETWORK_FORK.md) for public launch prerequisites.
 
 ## Build and upload
 
@@ -9,17 +9,17 @@ Build on Linux x86-64, not on the NAS. Install Docker with Compose, Go 1.25.11 o
 ```bash
 node_binary=$(realpath node/nano-node/nano_node)  # adjust to your build output
 make -C backend test-e2e-live E2E_NODE_BINARY="$node_binary"
-bundle=$(./deploy/build-staging.sh "$node_binary")
-./deploy/upload-staging.sh "$bundle"
+bundle=$(go run ./scripts/cmd/build-staging "$node_binary")
+go run ./scripts/cmd/upload-staging "$bundle"
 ```
 
-The build uses committed backend source and public assets from the parent checkout. The bundle contains the Compose file, release tag, build metadata, images, and checksums; it does not include credentials or data. The upload verifies checksums on both ends, refuses to overwrite an existing release directory, and prints the new path. It does not run Docker or switch releases.
+The build uses committed backend source, deployment files, and public assets from the parent checkout. It packages two images (node and combined wallet/frontend/backend). The bundle contains the Compose file, release tag, build metadata, images, and checksums; it does not include credentials or data. The upload verifies checksums on both ends, refuses to overwrite an existing release directory, and prints the new path. It does not run Docker or switch releases.
 
-If key access is not set up, run [`setup-nas-ssh.sh`](setup-nas-ssh.sh) from a terminal. The upload uses `${WYRDCOIN_SSH_KEY}` unless `WYRDCOIN_SSH_KEY` is set. Use a trusted NAS host key, and load a passphrase-protected key into your agent first. Docker stays admin-only; don't loosen `docker.sock` permissions.
+If key access is not set up, run `go run ./scripts/cmd/setup-nas-ssh` from a terminal. The upload uses `${WYRDCOIN_SSH_KEY}` unless `WYRDCOIN_SSH_KEY` is set. Use a trusted NAS host key, and load a passphrase-protected key into your agent first. Docker stays admin-only; don't loosen `docker.sock` permissions.
 
 ## Install or upgrade
 
-**Keep the Compose project name `wyrdcoin-staging` across releases.** Its named volumes `wyrdcoin-staging_ledger` and `wyrdcoin-staging_wallet` hold the ledger and SQLite database. The release directory can change without changing those volumes. Never use `down -v` or remove/prune these volumes during a release. These manifests use Linux host networking for loopback binds; Docker's user namespace remapping must not apply to these containers.
+**Keep the Compose project name `wyrdcoin-staging` across releases.** Its named volumes `wyrdcoin-staging_ledger` and `wyrdcoin-staging_wallet` hold the ledger and SQLite database. The release directory can change without changing those volumes. Never use `down -v` or remove/prune these volumes during a release. Fresh volumes inherit the data-directory ownership from the corresponding image, so Compose only starts the node and wallet containers. These manifests use Linux host networking for loopback binds; Docker's user namespace remapping must not apply to these containers.
 
 Before upgrading, keep the previous release directory (including its image archive) and check compatibility with its data formats. If a release changes the ledger or SQLite schema, stop the stack and back up both volumes together before upgrading. Restore that matching backup before rolling back an incompatible change; swapping containers does not undo data migrations.
 
@@ -35,7 +35,7 @@ sha256sum -c SHA256SUMS &&
 curl -fsS http://127.0.0.1:18080/api/health
 ```
 
-Retry readiness after a few seconds if needed. Expect `{"status":"ok","database":"ok","node":"ok"}`. If it stays unhealthy, run `logs --tail=100` in place of `up -d --pull never`. `volume-init` should exit successfully; it is a one-shot service, not a daemon. The wallet's auth routes return `503` if OAuth hasn't been configured.
+Retry readiness after a few seconds if needed. Expect `{"status":"ok","database":"ok","node":"ok"}`. If it stays unhealthy, run `logs --tail=100` in place of `up -d --pull never`. The wallet's auth routes return `503` if OAuth hasn't been configured.
 
 From your workstation, keep this tunnel open and visit `http://localhost:18080` (use `localhost` to match the OAuth callback):
 

@@ -1,26 +1,12 @@
 # Private, disposable dev staging on a Linux Docker host. No real funds.
-# All listeners bind to host loopback; no Docker port publishing is needed.
+# The node and the combined frontend/backend wallet container bind only to
+# host loopback; Docker publishes no ports.
 services:
-  volume-init:
-    image: wyrdcoin/staging-node:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
-    network_mode: none
-    user: '0:0'
-    entrypoint: [/bin/sh, -ec]
-    command:
-      - |
-        install -d -m 0700 -o 10001 -g 10001 /var/lib/wyrdcoin-node/data
-        install -d -m 0700 -o 10002 -g 10002 /var/lib/wyrdcoin-wallet/data
-    volumes:
-      - ledger:/var/lib/wyrdcoin-node
-      - wallet:/var/lib/wyrdcoin-wallet
   node:
     image: wyrdcoin/staging-node:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
     network_mode: host
     restart: unless-stopped
     init: true
-    depends_on:
-      volume-init:
-        condition: service_completed_successfully
     command:
       - --network
       - dev
@@ -49,15 +35,12 @@ services:
       - --disable_bootstrap_listener
     volumes:
       - ledger:/var/lib/wyrdcoin-node
-  backend:
-    image: wyrdcoin/staging-backend:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+  wallet:
+    image: wyrdcoin/staging-wallet:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
     network_mode: host
     restart: unless-stopped
-    depends_on:
-      volume-init:
-        condition: service_completed_successfully
-      node:
-        condition: service_started
+    init: true
+    depends_on: [node]
     environment:
       APP_ENV: staging
       SERVER_HOST: 127.0.0.1
@@ -69,11 +52,6 @@ services:
       DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI:-http://localhost:18080/api/auth/callback}
     volumes:
       - wallet:/var/lib/wyrdcoin-wallet
-  web:
-    image: wyrdcoin/staging-web:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
-    network_mode: host
-    restart: unless-stopped
-    depends_on: [backend]
 volumes:
   ledger:
   wallet:

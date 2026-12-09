@@ -75,10 +75,10 @@ To test claiming with one unlock, enable **Automatically accept while the wallet
 
 ## Send test funds from the dev genesis account
 
-With the isolated node running, pass a recipient account ID and an amount in raw units to the fixture script. It uses Python 3's standard library and defaults to the bundled dev node's loopback RPC at `[::1]:45000`. This guide starts a separate node on `45001`, so pass that port explicitly:
+With the isolated node running, pass a recipient account ID and an amount in raw units to the fixture script. It defaults to the bundled dev node's loopback RPC at `[::1]:45000`. This guide starts a separate node on `45001`, so pass that port explicitly:
 
 ```sh
-python3 backend/scripts/dev-send.py --rpc-port 45001 "$target_account" 40
+go run ./scripts/cmd/dev-send --rpc-port 45001 "$target_account" 40
 ```
 
 The script verifies the dev network before using the published fixture key. If the dev genesis representative isn't online, it reuses or creates a local voting wallet and imports the fixture key as needed. It caches only the wallet ID under `$XDG_CACHE_HOME/wyrdcoin` (default `~/.cache/wyrdcoin`), not the key. It prints the accepted transaction reference and waits briefly for confirmation. If it warns that the send is still unconfirmed, check that reference instead of sending again. Once confirmed, the send appears under **Incoming** on the recipient's dashboard.

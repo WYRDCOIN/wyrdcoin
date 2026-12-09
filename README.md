@@ -56,7 +56,7 @@ wyrdcoin/
 ├── frontend/         # Web wallet
 ├── discord/          # Discord bot
 ├── docs/             # Documentation
-└── scripts/          # Deployment & utility scripts
+└── scripts/          # Go utility scripts (dev stack, genesis, dev-send, tests, staging deploy)
 ```
 
 ## Getting Started
@@ -69,7 +69,7 @@ compiler, and NGINX. Then start all three services with one command from the
 repository root:
 
 ```bash
-./dev.sh
+go run ./scripts/cmd/dev
 ```
 
 The launcher runs the dev node, Go backend, and NGINX together; open

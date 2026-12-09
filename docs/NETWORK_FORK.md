@@ -17,7 +17,7 @@ Beta uses full (non-dev) PoW and the beta work thresholds, and its default ports
 
 ```bash
 # 1. Generate the genesis (once; patches network_params.cpp and rebuilds)
-python3 generate_genesis.py generate --network beta --yes
+go run ./scripts/cmd/generate-genesis generate --network beta --yes
 
 # 2. Initialize a fresh data directory (never reuse the dev one)
 ./node/nano-node/nano_node --network beta --data_path ./nano_data/beta --initialize
@@ -28,7 +28,7 @@ python3 generate_genesis.py generate --network beta --yes
   --enable_rpc --rpcconfig enable_control=true --enable_voting
 
 # 4. Load the genesis key so the node can vote and confirm (once per data dir)
-python3 generate_genesis.py load-key --network beta --rpc-url http://[::1]:55000
+go run ./scripts/cmd/generate-genesis load-key --network beta --rpc-url http://[::1]:55000
 ```
 
 Verify with `curl -s -d '{"action":"version"}' http://[::1]:55000` (the `network_identifier` must be the beta genesis hash `5812D4BE635A93787B5EFCF02076B7F838A2FE52E803208AE212A1D0CE3545FF`) and `{"action":"representatives_online"}`. A rep only appears online after it has voted on a block, so send a test transaction first.
@@ -39,7 +39,7 @@ Beta uses a **fixed total supply** instead of Nano's max-uint128 ledger constant
 
 - `nano/secure/network_params.cpp` — per-network `*_genesis_balance_data` constants select the genesis amount (`dev`, `live`, `test` keep the max uint128; only `beta` is fixed). `ledger_constants::genesis_amount` drives the genesis sideband balance, the seeded account balance and representative weight in `nano::ledger::seed_genesis` (`nano/secure/ledger.cpp`), and the rep-weight consistency check (`nano/secure/rep_weights.cpp`).
 - `nano/nano_node/entry.cpp` — `--debug_bootstrap_generate` accepts `--balance <raw units>`; when given, it emits a single open block carrying the full balance and skips the 8-year distribution sequence.
-- `generate_genesis.py` — `--supply` (default 100,000,000 nano) is multiplied by 10^30 and passed as `--balance`, and it rewrites the `beta_genesis_balance_data` constant.
+- `scripts/cmd/generate-genesis` — `--supply` (default 100,000,000 nano) is multiplied by 10^30 and passed as `--balance`, and it rewrites the `beta_genesis_balance_data` constant.
 
 Note: PoW generation is non-deterministic, so regenerating the genesis produces a new block hash and a new `network_identifier`; every node must re-initialize its data directory from the freshly built binary. Never mix data directories across genesis regenerations.
 
@@ -56,7 +56,7 @@ Account addresses use `wyrd_` across the node, wallet API, and browser. The Nano
    - [ ] Never share genesis private key publicly
    - [ ] Implement key rotation plan for epoch signers
    - [ ] Update `nano/secure/network_params.cpp` with production genesis data
-   - [ ] Set supply to appropriate initial amount via `generate_genesis.py --supply` (fixed total supply; e.g., 10,000,000,000 for 10B) and rebuild the node
+   - [ ] Set supply to appropriate initial amount via the `generate-genesis` script's `--supply` (fixed total supply; e.g., 10,000,000,000 for 10B) and rebuild the node
    - [ ] Configure epoch signers for future network upgrades
    - [ ] Set up validator nodes with proper key distribution
    - [ ] Test genesis on testnet first
@@ -169,7 +169,7 @@ Account addresses use `wyrd_` across the node, wallet API, and browser. The Nano
       - For prod: Generate separate epoch signer keys
 
    4. **Supply Calculation:**
-      - Beta carries a fixed total supply (default 100,000,000 WRD) set via `generate_genesis.py --supply` / the `beta_genesis_balance_data` constant; the full amount sits in the genesis account and no distribution blocks are emitted
+      - Beta carries a fixed total supply (default 100,000,000 WRD) set via the `generate-genesis` script's `--supply` / the `beta_genesis_balance_data` constant; the full amount sits in the genesis account and no distribution blocks are emitted
       - dev/live/test keep the max uint128 ledger constant
       - The ledger consistency check (`nano/secure/ledger.cpp`) rejects any data directory whose balances do not sum to `genesis_amount`
 2. **Stand up network infrastructure.** Run WYRDCOIN seeds and voting representatives, delegate enough initial stake to confirm transactions, and configure bootstrap from this ledger only. Upstream seed, representative, and bootstrap-weight defaults have been removed; default data directories are separate. Choose deployment ports that do not conflict with upstream nodes and keep RPC private. Verify work thresholds, confirmation quorum, and recovery from a fresh node before enabling non-dev daemons.
