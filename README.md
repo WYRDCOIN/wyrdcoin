@@ -77,6 +77,14 @@ The launcher runs the dev node, Go backend, and NGINX together; open
 The node data is kept in `node/nano_data/dev`; backend settings (including
 optional Discord credentials) are loaded from `backend/.env` when present.
 
+To move funds out of the dev genesis account, use `scripts/cmd/dev-send`, which
+takes a recipient account ID and an amount in WYRD (1 WYRD = 10^30 raw units, up
+to 30 decimal places) and converts it to exact raw units before submitting it:
+
+```bash
+go run ./scripts/cmd/dev-send "$RECIPIENT_ACCOUNT" 1.5
+```
+
 ```bash
 # Clone and setup
 git clone <repo>

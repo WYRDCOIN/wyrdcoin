@@ -1,5 +1,6 @@
-// Command dev-send sends raw units from the bundled development network's
-// genesis account. It is the Go port of backend/scripts/dev-send.py.
+// Command dev-send sends WYRD from the bundled development network's genesis
+// account. Amounts are given in WYRD (1 WYRD = 10^30 raw units) and are
+// converted to exact raw units before submission.
 package main
 
 import (
@@ -14,13 +15,11 @@ import (
 
 const usage = "usage: dev-send [-h] [--rpc-host {::1,127.0.0.1}] [--rpc-port RPC_PORT] target amount\n"
 
-const description = "Send raw units from the bundled development network's genesis account.\n"
-
-const helpText = "Send raw units from the bundled development network's genesis account.\n" +
+const helpText = "Send WYRD from the bundled development network's genesis account.\n" +
 	"\n" +
 	"positional arguments:\n" +
 	"  target                recipient account ID\n" +
-	"  amount                positive whole number in raw units\n" +
+	"  amount                positive amount in WYRD (up to 30 decimal places; 1 WYRD = 10^30 raw units)\n" +
 	"\n" +
 	"options:\n" +
 	"  -h, --help            show this help message and exit\n" +
@@ -133,7 +132,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	amount, err := devsend.RawAmount(opts.amount)
+	amount, err := devsend.WyrdAmount(opts.amount)
 	if err != nil {
 		fmt.Fprintf(stderr, "dev-send: %v\n", err)
 		return 1

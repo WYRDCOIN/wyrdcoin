@@ -1,7 +1,7 @@
-// Package devsend is the Go port of backend/scripts/dev-send.py: it sends raw
-// units from the bundled development network's genesis account over the node's
-// JSON-RPC interface. The behavior (validation, RPC sequence, and block
-// checks) mirrors the original Python implementation.
+// Package devsend sends WYRD amounts from the bundled development network's
+// genesis account over the node's JSON-RPC interface. User-facing amounts are
+// WYRD decimal strings; they are converted to exact raw units before any RPC
+// call.
 package devsend
 
 import (
@@ -93,21 +93,50 @@ func (c *HTTPClient) RPC(action string, fields map[string]any) (map[string]any, 
 	return decoded, nil
 }
 
-// RawAmount validates value as a positive whole number of raw units and
-// returns it as a big.Int.
-func RawAmount(value string) (*big.Int, error) {
-	if !digitsRe.MatchString(value) {
-		return nil, fmt.Errorf("amount must be a positive whole number in raw units")
+// WyrdRawRatio is 10^30, the number of raw units in one WYRD.
+var WyrdRawRatio = new(big.Int).Exp(big.NewInt(10), big.NewInt(30), nil)
+
+// MaxDecimals is the number of fractional digits a WYRD amount may carry; it
+// matches the resolution of one raw unit.
+const MaxDecimals = 30
+
+// WyrdAmount validates value as a WYRD decimal amount and converts it exactly
+// to raw units. It accepts a positive whole number or a decimal with up to
+// MaxDecimals fractional digits ("1", "0.5", "1.25"); the conversion uses
+// big.Int arithmetic so no floating-point precision is lost.
+func WyrdAmount(value string) (*big.Int, error) {
+	whole, fractional, hasFraction := strings.Cut(value, ".")
+	if whole == "" || !digitsRe.MatchString(whole) {
+		return nil, fmt.Errorf("amount must be a positive number of WYRD")
 	}
-	stripped := strings.TrimLeft(value, "0")
-	if stripped == "" || len(stripped) > 39 {
-		return nil, fmt.Errorf("amount must be between 1 and 2^128−1 raw units")
+	if hasFraction && fractional != "" && (!digitsRe.MatchString(fractional) || len(fractional) > MaxDecimals) {
+		return nil, fmt.Errorf("amount must be a positive number of WYRD with at most %d decimal places", MaxDecimals)
 	}
-	amount, ok := new(big.Int).SetString(stripped, 10)
-	if !ok || amount.Cmp(MaxAmount) > 0 {
-		return nil, fmt.Errorf("amount must be between 1 and 2^128−1 raw units")
+	amount, ok := new(big.Int).SetString(whole, 10)
+	if !ok {
+		return nil, fmt.Errorf("amount must be a positive number of WYRD")
+	}
+	amount.Mul(amount, WyrdRawRatio)
+	if hasFraction {
+		padded := fractional + strings.Repeat("0", MaxDecimals-len(fractional))
+		fraction, ok := new(big.Int).SetString(padded, 10)
+		if !ok {
+			return nil, fmt.Errorf("amount must be a positive number of WYRD")
+		}
+		amount.Add(amount, fraction)
+	}
+	if amount.Sign() <= 0 {
+		return nil, fmt.Errorf("amount must be a positive number of WYRD")
+	}
+	if amount.Cmp(MaxAmount) > 0 {
+		return nil, fmt.Errorf("amount is too large; the maximum is %s WYRD", MaxWyrdAmount())
 	}
 	return amount, nil
+}
+
+// MaxWyrdAmount renders the largest sendable WYRD amount, floor((2^128−1)/10^30).
+func MaxWyrdAmount() string {
+	return new(big.Int).Quo(MaxAmount, WyrdRawRatio).String()
 }
 
 // ValidAccount reports whether account matches the account ID format.
