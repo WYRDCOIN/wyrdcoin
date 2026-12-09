@@ -1,3 +1,4 @@
 - create script that connects to the deployment and transfers a given amount of funds from the genisis account to a given account. This will be used to bootstrap funds.
 - investigate and fix why the wallet is getting locked when you refresh the page
 - investigate and fix why transaction history is not showing
+- add a section to docs/SEND_REJECTION_INVESTIGATION.md on ux implications. specifically if it makes sense to allow the user to reject transactions and if the current manual accept process is busywork or not.
