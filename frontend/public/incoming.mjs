@@ -1,5 +1,6 @@
 import {copy} from './copy.mjs';
 import {apiRequest} from './api.mjs';
+import {formatWyrd} from './amount.mjs';
 
 const isRaw = value => typeof value === 'string' && /^\d+$/.test(value);
 
@@ -53,7 +54,7 @@ export function createIncomingView({status, list, more, claimAll, reviewClaim}) 
         if (seen.has(reference)) continue;
         const row = list.ownerDocument.createElement('li');
         const fields = list.ownerDocument.createElement('dl');
-        for (const [label, value] of [[copy.sourceReference, reference], [copy.sender, sender || copy.unknown], [copy.amount, amount]]) {
+        for (const [label, value] of [[copy.sourceReference, reference], [copy.sender, sender || copy.unknown], [copy.amount, formatWyrd(amount)]]) {
           const term = list.ownerDocument.createElement('dt');
           const detail = list.ownerDocument.createElement('dd');
           term.textContent = label;
@@ -65,7 +66,7 @@ export function createIncomingView({status, list, more, claimAll, reviewClaim}) 
           const button = list.ownerDocument.createElement('button');
           button.type = 'button';
           button.textContent = copy.claim;
-          button.setAttribute('aria-label', copy.claimButtonLabel(amount, reference));
+          button.setAttribute('aria-label', copy.claimButtonLabel(formatWyrd(amount), reference));
           button.addEventListener('click', () => reviewClaim({reference, amount}, button));
           row.append(button);
         }

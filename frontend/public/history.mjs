@@ -1,4 +1,5 @@
 import {copy} from './copy.mjs';
+import {formatWyrd} from './amount.mjs';
 import {apiRequest} from './api.mjs';
 
 export function historyAccount(search) {
@@ -41,7 +42,7 @@ function renderTransaction(document, entry) {
   }
 
   field(copy.counterparty, typeof entry?.account === 'string' && entry.account ? entry.account : copy.unknown);
-  field(copy.amount, typeof entry?.amount === 'string' && entry.amount ? entry.amount : copy.unknown);
+  field(copy.amount, typeof entry?.amount === 'string' && entry.amount ? formatWyrd(entry.amount) : copy.unknown);
   field(copy.timestamp, time);
   field(copy.confirmation, confirmationLabel(entry?.confirmed));
   return row;

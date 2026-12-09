@@ -70,8 +70,9 @@
               </div>
               <div class="wallet-field">
                 <label for="send-amount" data-text="amount"></label>
-                <input id="send-amount" type="text" inputmode="numeric" required autocomplete="off" aria-describedby="send-amount-feedback">
+                <input id="send-amount" type="text" inputmode="decimal" required autocomplete="off" aria-describedby="send-amount-feedback">
                 <p class="field-feedback" id="send-amount-feedback" role="status" data-text="amountHint"></p>
+                <p data-text="amountUnitHint"></p>
               </div>
               <button type="submit" data-text="send"></button>
             </fieldset>

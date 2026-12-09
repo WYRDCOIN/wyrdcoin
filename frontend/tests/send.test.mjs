@@ -8,6 +8,8 @@ const preparePath = '/api/wallet/sender/transfer/prepare';
 const workThreshold = 'ffc0000000000000';
 const work = '00000000000001ab';
 const hash = 'A1'.repeat(32);
+// The send form takes WYRD values; 1 WYRD parses to the fixture's raw review.amount.
+const draftAmount = '1';
 const submitPath = `/api/wallet/${review.accountId}/transfer`;
 
 function sendFixture(options) {
@@ -36,7 +38,7 @@ function sendFixture(options) {
   const view = createSendView({querySelector: selector => get(selector.slice('#send-'.length))}, options);
   view.setAccount('sender');
   get('recipient').value = 'recipient';
-  get('amount').value = '900719925474099312345678901234';
+  get('amount').value = draftAmount;
   return {
     get, view,
     get focused() { return focused; },
@@ -49,13 +51,13 @@ function preparedResponse(expiresAt) {
   return Response.json({transfer_id: 'secret', expires_at: expiresAt, work_threshold: workThreshold});
 }
 
-test('does not prepare a transfer without a sender, recipient, or positive integer amount', async t => {
+test('does not prepare a transfer without a sender, recipient, or positive WYRD amount', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected request'));
   const {get, view, prepare} = sendFixture();
-  for (const amount of ['', '0', '000', '-1', '+1', '1.5', '1e3', '1 00']) {
+  for (const amount of ['', '0', '000', '-1', '+1', '1.0000000000000000000000000000001', '1e3', '1 00']) {
     get('amount').value = amount;
     await prepare();
-    assert.match(get('amount-feedback').textContent, /positive whole-number amount/);
+    assert.match(get('amount-feedback').textContent, /positive amount in WYRD/);
   }
   get('recipient').value = '  ';
   get('amount').value = '1';
@@ -88,14 +90,14 @@ test('updates field feedback and native validation on input, change, and reset w
   const fetch = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected request'));
   const {get, view} = sendFixture();
   get('recipient').value = '  ';
-  get('amount').value = '1.5';
+  get('amount').value = '1.0000000000000000000000000000001';
   get('form').input();
   for (const name of ['recipient', 'amount']) {
     assert.equal(get(`${name}-feedback`).dataset.valid, 'false');
     assert.equal(get(name).validationMessage, get(`${name}-feedback`).textContent);
   }
   get('recipient').value = 'recipient';
-  get('amount').value = '900719925474099312345678901234';
+  get('amount').value = '900719925474099312345678901234.5';
   get('form').change();
   assert.equal(get('recipient-feedback').textContent, 'Recipient entered.');
   assert.equal(get('amount-feedback').textContent, copy.amountValid);
@@ -239,7 +241,7 @@ function signingFixture(t, {
   t.after(() => fixture.view.reset());
   fixture.view.setAccount(review.accountId, spendable, incoming);
   fixture.get('recipient').value = review.recipient;
-  fixture.get('amount').value = review.amount;
+  fixture.get('amount').value = draftAmount;
   return Object.assign(fixture, {calls, prompts, confirmations, passphrase, worker: () => worker, workWorker: () => workWorker});
 }
 
@@ -300,7 +302,7 @@ test('confirms once, submits only the signed fields, and refreshes the balance a
 
   // A subsequent send must use the refreshed balance, not the original one.
   get('recipient').value = review.recipient;
-  get('amount').value = review.amount;
+  get('amount').value = draftAmount;
   await prepare();
   assert.match(get('status').textContent, /amounts don’t match/);
   assert.equal(calls.length, 4);
@@ -565,7 +567,7 @@ for (const action of ['send', 'fund and send', 'cancel', 'lock during review']) 
     const [confirmation] = fixture.confirmations;
     assert.equal(confirmation.action, funded ? copy.acceptAndSend : copy.confirmAndSend);
     assert.ok(confirmation.description.includes(review.recipient));
-    assert.ok(confirmation.description.includes(review.amount));
+    assert.ok(confirmation.description.includes(draftAmount));
     if (action === 'lock during review') lock();
     if (action === 'send' || funded) fixture.workWorker().onmessage({data: work});
     await sending;
@@ -591,7 +593,7 @@ for (const action of ['send', 'cancel prompt', 'cancel while funding', 'uncertai
     assert.equal(fixture.prompts.length, 1);
     assert.equal(fixture.prompts[0].action, 'Accept funds and send');
     assert.ok(fixture.prompts[0].description.includes(review.recipient));
-    assert.ok(fixture.prompts[0].description.includes(review.amount));
+    assert.ok(fixture.prompts[0].description.includes(draftAmount));
     assert.deepEqual(fixture.calls, []);
     // The pending authorization must not pick up later edits to the form.
     fixture.get('recipient').value = 'changed recipient';
@@ -637,9 +639,9 @@ test('Send opens the passphrase dialog with the exact draft; cancel preserves it
   assert.equal(fixture.prompts.length, 1);
   assert.equal(fixture.prompts[0].action, 'Send');
   assert.ok(fixture.prompts[0].description.includes(review.recipient));
-  assert.ok(fixture.prompts[0].description.includes(review.amount));
+  assert.ok(fixture.prompts[0].description.includes(draftAmount));
   assert.deepEqual(fixture.calls, [`${submitPath}/prepare`]);
-  assert.equal(fixture.get('amount').value, review.amount);
+  assert.equal(fixture.get('amount').value, draftAmount);
   assert.equal(fixture.get('fields').disabled, false);
 });
 

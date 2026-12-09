@@ -5,6 +5,7 @@ import {signTransferLocally} from './transfer-signing-client.mjs';
 import {generateWorkLocally} from './transfer-work-client.mjs';
 import {isWorkThreshold} from './transfer-work.mjs';
 import {validateRecipient, validateTransferTemplate} from './wallet-signing.mjs';
+import {parseWyrd} from './amount.mjs';
 
 const SIGNING_TIMEOUT_MS = 60_000;
 const SUBMIT_TIMEOUT_MS = 30_000;
@@ -30,6 +31,10 @@ const rateLimitMessage = copy.rateLimited;
 const unfundedSenderMessage = copy.unfundedSender;
 const expiredMessage = copy.transferExpired;
 const prepareFailureMessage = copy.transferPrepareFailed;
+
+function draftAmountRaw(value) {
+  return parseWyrd(value) ?? value;
+}
 
 function prepareRequestMessage(error) {
   const message = error.message.trim();
@@ -84,9 +89,9 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
 
   function validate(recipientValue, amountValue) {
     const recipient = recipientValue.trim();
-    const amount = amountValue.trim();
+    const amount = parseWyrd(amountValue);
     const recipientEntered = recipient !== '';
-    const amountValid = /^\d+$/.test(amount) && /[1-9]/.test(amount);
+    const amountValid = amount !== null;
     const recipientHint = copy.recipientHint;
     const amountHint = copy.amountHint;
     recipientInput.setCustomValidity(recipientValue && !recipientEntered ? recipientHint : '');
@@ -94,7 +99,7 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
     // The server checks whether the recipient is valid and whether funds are available.
     showFeedback(recipientFeedback, recipientEntered ? copy.recipientEntered : recipientHint, recipientEntered);
     showFeedback(amountFeedback, amountValid ? copy.amountValid : amountHint, amountValid);
-    return recipientEntered && amountValid ? {recipient, amount} : null;
+    return recipientEntered && amountValid ? {recipient, amount: amountValue.trim()} : null;
   }
 
   function refreshValidation() {
@@ -167,13 +172,14 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
       return;
     }
     const {recipient, amount} = draft;
-    if (incoming != null && BigInt(amount) > BigInt(balance) + BigInt(incoming)) {
+    const amountRaw = draftAmountRaw(amount);
+    if (incoming != null && BigInt(amountRaw) > BigInt(balance) + BigInt(incoming)) {
       status.textContent = copy.insufficientFunds;
       return;
     }
     releaseOperation = beginOperation();
     if (!releaseOperation) return;
-    const shortfall = claimQueue && incoming != null && BigInt(amount) > BigInt(balance);
+    const shortfall = claimQueue && incoming != null && BigInt(amountRaw) > BigInt(balance);
     if (shortfall) {
       try {
         validateRecipient(recipient);
@@ -315,7 +321,7 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
       const prepared = await apiRequest(`/wallet/${encodeURIComponent(sender)}/transfer/prepare`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({recipient, amount}),
+        body: JSON.stringify({recipient, amount: draftAmountRaw(amount)}),
         signal,
       });
       signal.throwIfAborted();
@@ -328,7 +334,7 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
         status.textContent = expiredMessage;
         return;
       }
-      const details = {accountId: sender, recipient, amount, balance};
+      const details = {accountId: sender, recipient, amount: draftAmountRaw(amount), balance};
       validateTransferTemplate(prepared.block, prepared.work_root, details);
       if (previous && prepared.block.previous.toUpperCase() !== previous.toUpperCase()) {
         status.textContent = copy.fundingFrontierChanged;
@@ -344,7 +350,7 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
   }
 
   async function fundTransfer(sender, draft, signal, local) {
-    const target = BigInt(draft.amount);
+    const target = BigInt(draftAmountRaw(draft.amount));
     funding = true;
     status.textContent = copy.fundingInProgress;
     render();

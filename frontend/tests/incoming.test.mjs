@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createIncomingView, readWalletFunds} from '../public/incoming.mjs';
+import {formatWyrd} from '../public/amount.mjs';
 
 function fixture(reviewClaim) {
   const element = () => ({
@@ -47,7 +48,7 @@ test('incoming details are lazy, paginate, and preserve rendered entries after a
   assert.equal(fetch.mock.callCount(), 0);
   await view.loadMore();
   assert.equal(list.children[0].children[0].children[3].textContent, '<b>sender</b>');
-  assert.equal(list.children[0].children[0].children[5].textContent, entries[0].amount);
+  assert.equal(list.children[0].children[0].children[5].textContent, formatWyrd(entries[0].amount));
   await view.loadMore();
   assert.equal(list.children.length, 1);
   assert.match(status.textContent, /could not load/i);

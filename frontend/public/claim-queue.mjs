@@ -1,5 +1,6 @@
 import {copy} from './copy.mjs';
 import {apiRequest} from './api.mjs';
+import {formatWyrd} from './amount.mjs';
 import {claimOutcomeUnknown, prepareClaim, publishClaim} from './claim-api.mjs';
 import {enrollmentPath} from './enrollment-client.mjs';
 import {fetchIncomingPage, readWalletFunds} from './incoming.mjs';
@@ -264,8 +265,8 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     }
     const title = selected ? copy.claimIncomingTransfer : copy.claimAllIncomingFunds;
     const description = selected ? (enabled ?
-      copy.autoClaimDescription(selected.amount, selected.reference) :
-      copy.manualClaimDescription(selected.amount, selected.reference)) : undefined;
+      copy.autoClaimDescription(formatWyrd(selected.amount), selected.reference) :
+      copy.manualClaimDescription(formatWyrd(selected.amount), selected.reference)) : undefined;
     let passphrase = await requestPassphrase({title, description, action: selected ? copy.claim : copy.claimAll}, signal);
     if (signal.aborted || !passphrase) {
       finish(operation);

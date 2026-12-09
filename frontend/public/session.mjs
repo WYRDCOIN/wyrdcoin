@@ -8,6 +8,7 @@ import {createPassphraseDialog} from './passphrase-dialog.mjs';
 import {createSendView} from './send.mjs';
 import {createWalletPreferences} from './wallet-preferences.mjs';
 import {clearWalletUnlock} from './wallet-unlock.mjs';
+import {formatWyrd} from './amount.mjs';
 
 applyPageCopy(document);
 
@@ -122,9 +123,9 @@ sessionEvents.addEventListener('signed-out', showSignedOut);
 
 function renderFunds(account, expectedId) {
   const {balance, incoming, total} = readWalletFunds(account, expectedId);
-  walletTotal.textContent = total;
-  walletBalance.textContent = balance;
-  walletIncoming.textContent = incoming;
+  walletTotal.textContent = formatWyrd(total);
+  walletBalance.textContent = formatWyrd(balance);
+  walletIncoming.textContent = formatWyrd(incoming);
   return {balance, incoming, hasIncoming: /[1-9]/.test(incoming)};
 }
 

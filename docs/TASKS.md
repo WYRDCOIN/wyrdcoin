@@ -1,3 +1,2 @@
-- update the frontend to show and input values in 1 wyrdcoin increments (10^30 raw units), allowing decimals.
 - convert all scripts to go and move them to a top-level scripts folder
 - update deploy to bundle up server deployment into 2 docker containers: 1 for the node & one for the frontend and backend together.
