@@ -49,46 +49,6 @@ Account addresses use `wyrd_` across the node, wallet API, and browser. The Nano
 
 1. **Create independent genesis and epoch signers.** Generate and safeguard new keys offline, separately for production and any public test network. Commit only public keys and the signed genesis block (including valid work). Replace the upstream genesis data and epoch authority, choose the supply and distribution, and verify the expected genesis hash on every node. Decide whether shared signature rules are sufficient for your replay model; a text prefix and P2P header do not domain-separate signed blocks or votes.
 
-   ### Production Genesis Setup Checklist
-
-   - [ ] Store genesis private key in Hardware Security Module (HSM)
-   - [ ] Create encrypted backup of genesis private key (stored in multiple locations)
-   - [ ] Never share genesis private key publicly
-   - [ ] Implement key rotation plan for epoch signers
-   - [ ] Update `nano/secure/network_params.cpp` with production genesis data
-   - [ ] Set supply to appropriate initial amount via the `generate-genesis` script's `--supply` (fixed total supply; e.g., 10,000,000,000 for 10B) and rebuild the node
-   - [ ] Configure epoch signers for future network upgrades
-   - [ ] Set up validator nodes with proper key distribution
-   - [ ] Test genesis on testnet first
-   - [ ] Verify genesis block hash and signature
-   - [ ] Create backup of genesis private key
-   - [ ] Deploy genesis to production environment
-   - [ ] Monitor network stability for first 24 hours
-   - [ ] Delegate initial stake to validators (fixed-supply genesis holds the full amount in the genesis account; stake is delegated post-launch, not distributed in genesis blocks)
-   - [ ] Set up monitoring and alerting
-   - [ ] Prepare epoch signer key rotation schedule
-   - [ ] Document genesis parameters for future reference
-   - [ ] Ensure network_id is set correctly
-   - [ ] Configure proper work difficulty for production
-   - [ ] Set up RPC endpoints with proper authentication
-   - [ ] Configure node discovery and bootstrap peers
-   - [ ] Establish consensus parameters
-   - [ ] Generate epoch signer keys for epoch 1, 2, 3, etc.
-   - [ ] Distribute epoch signer keys to validators
-   - [ ] Implement key rotation schedule
-   - [ ] Test epoch transitions in testnet
-   - [ ] Genesis block validates correctly
-   - [ ] Network can bootstrap from genesis
-   - [ ] Block production works
-   - [ ] Block validation works
-   - [ ] Transaction processing works
-   - [ ] Consensus mechanisms work
-   - [ ] No forks occur on genesis
-   - [ ] Document rollback procedures
-   - [ ] Test emergency key rotation
-   - [ ] Prepare disaster recovery plan
-   - [ ] Document incident response procedures
-
    ### Source Code Modification Guide (nano/secure/network_params.cpp)
 
    #### Step 1: Add custom genesis data
