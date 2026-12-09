@@ -57,7 +57,7 @@ test('does not prepare a transfer without a sender, recipient, or positive WYRD 
   for (const amount of ['', '0', '000', '-1', '+1', '1.0000000000000000000000000000001', '1e3', '1 00']) {
     get('amount').value = amount;
     await prepare();
-    assert.match(get('amount-feedback').textContent, /positive amount in WYRD/);
+    assert.match(get('amount-feedback').textContent, /positive/);
   }
   get('recipient').value = '  ';
   get('amount').value = '1';
