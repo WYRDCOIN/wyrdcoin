@@ -1,1 +1,0 @@
-- implement sending to a user in the discord bot this should support both account addresses and discord handles. The flow should redirect the user to the web wallet to confirm the transaction using the 'send link' support implemented above.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/wyrdcoin/discord/internal/wyrdcoin"
@@ -175,17 +176,19 @@ func TestBalanceCommandStubClientError(t *testing.T) {
 	}
 }
 
-func TestSendCommandPlaceholder(t *testing.T) {
-	cmd := NewSendCommand(wyrdcoin.NewStubClient(), slog.New(slog.NewTextHandler(discard{}, nil)))
+func TestSendCommandMetadataAndUsage(t *testing.T) {
+	cmd := NewSendCommand(wyrdcoin.NewStubClient(), "http://localhost:8000", slog.New(slog.NewTextHandler(discard{}, nil)))
 	if cmd.Name() != "send" || cmd.Description() == "" {
 		t.Fatalf("send command metadata wrong: %q / %q", cmd.Name(), cmd.Description())
 	}
+	// Missing options reply with the usage message and never call the
+	// backend, so the stub client's errors cannot surface here.
 	res, err := cmd.Execute(context.Background(), Invocation{UserID: "u"})
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if res.Content == "" {
-		t.Fatal("placeholder command should reply with content")
+	if !res.Ephemeral || !strings.Contains(res.Content, "Usage: `/send <recipient> <amount>`") {
+		t.Fatalf("reply = %+v, want an ephemeral usage message", res)
 	}
 }
 

@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -18,10 +19,17 @@ type Config struct {
 	APIBaseURL string
 
 	// BotSharedSecret is reserved for authenticating the bot to the backend
-	// for trusted queries (for example the upcoming send flow). Balances are
-	// public ledger data served by public endpoints, so the balance feature
-	// does not use it (see docs/BALANCE_PRIVACY.md). Empty means unset.
+	// for trusted queries. All current features (balances and the send
+	// confirmation flow) use public endpoints, so nothing uses it yet; see
+	// docs/BALANCE_PRIVACY.md. Empty means unset.
 	BotSharedSecret string
+
+	// WebWalletURL is the base URL of the WYRD web wallet dashboard that
+	// `/send` confirmation links point at (for example
+	// http://localhost:8000). The bot only ever hands users a link; the
+	// wallet itself confirms and signs the send. Empty means unset, in
+	// which case `/send` explains that the bot is not configured.
+	WebWalletURL string
 }
 
 // Default values used when the environment does not override them.
@@ -34,6 +42,7 @@ const (
 	EnvBotToken        = "DISCORD_BOT_TOKEN"
 	EnvAPIBaseURL      = "WYRDCOIN_API_URL"
 	EnvBotSharedSecret = "WYRDCOIN_BOT_SHARED_SECRET"
+	EnvWebWalletURL    = "WYRDCOIN_WEB_WALLET_URL"
 	EnvFile            = "APP_ENV_FILE"
 )
 
@@ -56,6 +65,7 @@ func Load() (Config, error) {
 		BotToken:        os.Getenv(EnvBotToken),
 		APIBaseURL:      envOr(EnvAPIBaseURL, defaultAPIBaseURL),
 		BotSharedSecret: os.Getenv(EnvBotSharedSecret),
+		WebWalletURL:    strings.TrimSpace(os.Getenv(EnvWebWalletURL)),
 	}
 
 	if cfg.BotToken == "" {

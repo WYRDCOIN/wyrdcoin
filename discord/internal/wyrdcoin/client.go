@@ -9,8 +9,8 @@ import (
 	"errors"
 )
 
-// ErrNotImplemented is returned by stub API calls until the wallet
-// features are implemented.
+// ErrNotImplemented is returned by stub API calls; the stub stands in for
+// the backend in tests and skeleton runs.
 var ErrNotImplemented = errors.New("wyrdcoin API integration is not implemented yet")
 
 // ErrUserNotFound is returned when the Discord user is not registered or
@@ -38,34 +38,14 @@ type UserBalance struct {
 	Total string
 }
 
-// SendRequest describes a send the user asked the bot to start.
-type SendRequest struct {
-	// Recipient is a WYRDCOIN account address or a Discord handle; the
-	// backend resolves handles to accounts.
-	Recipient string
-	// Amount is in raw units as a decimal string.
-	Amount string
-	// Note is an optional human-readable memo.
-	Note string
-}
-
-// SendIntent is the backend's prepared-but-unconfirmed transaction. The
-// bot's send flow hands the user the confirmation URL so the transaction
-// is completed in the web wallet.
-type SendIntent struct {
-	// ID is the opaque transfer intent identifier.
-	ID string
-	// ConfirmURL is the web wallet URL the user opens to confirm.
-	ConfirmURL string
-}
-
 // Client is the backend surface the bot needs. Implementations must be
 // safe for concurrent use.
 //
 // Balances are public ledger data (see docs/BALANCE_PRIVACY.md), so the
-// balance endpoints need no bot authentication. The upcoming send flow may
-// use the shared secret from config.Config.BotSharedSecret for trusted
-// queries.
+// balance endpoints need no bot authentication. The send flow likewise
+// needs no private backend access: the bot only resolves recipient Discord
+// IDs to public account addresses and hands the user a web wallet
+// confirmation link, so it never prepares or signs transfers server-side.
 type Client interface {
 	// ResolveAccount maps a Discord user ID to their registered WYRDCOIN
 	// account. Returns ErrUserNotFound if the user has not registered a
@@ -76,11 +56,6 @@ type Client interface {
 	// invoking Discord user's account. Returns ErrUserNotFound if the
 	// user has not registered a wallet.
 	GetUserBalance(ctx context.Context, discordUserID string) (UserBalance, error)
-
-	// CreateSendIntent prepares a send on the user's behalf and returns a
-	// confirmation link for the web wallet. The transaction is only
-	// completed when the user confirms it in the web wallet.
-	CreateSendIntent(ctx context.Context, discordUserID string, req SendRequest) (SendIntent, error)
 }
 
 // StubClient is a Client whose methods all fail with ErrNotImplemented. It
@@ -99,9 +74,4 @@ func (*StubClient) ResolveAccount(context.Context, string) (Account, error) {
 // GetUserBalance always returns ErrNotImplemented.
 func (*StubClient) GetUserBalance(context.Context, string) (UserBalance, error) {
 	return UserBalance{}, ErrNotImplemented
-}
-
-// CreateSendIntent always returns ErrNotImplemented.
-func (*StubClient) CreateSendIntent(context.Context, string, SendRequest) (SendIntent, error) {
-	return SendIntent{}, ErrNotImplemented
 }

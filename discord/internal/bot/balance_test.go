@@ -29,10 +29,6 @@ func (*fakeBalanceClient) ResolveAccount(context.Context, string) (wyrdcoin.Acco
 	return wyrdcoin.Account{}, wyrdcoin.ErrNotImplemented
 }
 
-func (*fakeBalanceClient) CreateSendIntent(context.Context, string, wyrdcoin.SendRequest) (wyrdcoin.SendIntent, error) {
-	return wyrdcoin.SendIntent{}, wyrdcoin.ErrNotImplemented
-}
-
 func TestBalanceCommandQueriesInvokingUser(t *testing.T) {
 	client := &fakeBalanceClient{balance: wyrdcoin.UserBalance{
 		AccountID: "wyrd_public",

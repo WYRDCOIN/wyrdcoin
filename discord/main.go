@@ -2,8 +2,9 @@
 //
 // The bot connects to the Discord gateway, registers slash commands, and
 // dispatches interactions. /balance queries the invoking user's public
-// ledger balance via the backend; /send is still a skeleton pending the
-// web-wallet confirmation flow (see docs/TASKS.md).
+// ledger balance via the backend; /send resolves a recipient and hands the
+// user a web wallet confirmation link — the wallet, not the bot, confirms
+// and signs the send.
 package main
 
 import (
@@ -34,10 +35,10 @@ func run() error {
 
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	// The HTTP client talks to the public balance endpoints; balances are
-	// public ledger data (docs/BALANCE_PRIVACY.md) so no bot secret is
-	// needed yet. The send flow's CreateSendIntent still reports
-	// ErrNotImplemented until that feature lands.
+	// The HTTP client talks to the public backend endpoints: balances and
+	// recipient account lookups are public ledger data
+	// (docs/BALANCE_PRIVACY.md), so no bot secret is needed. /send only
+	// builds a web wallet confirmation link; it never signs or submits.
 	api, err := wyrdcoin.NewHTTPClient(cfg.APIBaseURL, nil)
 	if err != nil {
 		return fmt.Errorf("wyrdcoin API client: %w", err)
@@ -45,7 +46,7 @@ func run() error {
 
 	registry := bot.NewRegistry()
 	registry.Register(bot.NewBalanceCommand(api, logger))
-	registry.Register(bot.NewSendCommand(api, logger))
+	registry.Register(bot.NewSendCommand(api, cfg.WebWalletURL, logger))
 
 	b := bot.New(cfg, api, registry, logger)
 

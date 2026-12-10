@@ -149,10 +149,3 @@ func TestHTTPClientRequiresDiscordUserID(t *testing.T) {
 		t.Error("ResolveAccount with blank ID succeeded, want error")
 	}
 }
-
-func TestHTTPClientCreateSendIntentNotImplemented(t *testing.T) {
-	c, _ := NewHTTPClient("http://backend.example", nil)
-	if _, err := c.CreateSendIntent(context.Background(), "user", SendRequest{Recipient: "x", Amount: "1"}); !errors.Is(err, ErrNotImplemented) {
-		t.Errorf("CreateSendIntent err = %v, want ErrNotImplemented", err)
-	}
-}

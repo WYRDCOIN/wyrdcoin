@@ -104,12 +104,6 @@ func (c *HTTPClient) GetUserBalance(ctx context.Context, discordUserID string) (
 	}, nil
 }
 
-// CreateSendIntent is not implemented yet; the send flow lands with the
-// web-wallet confirmation task.
-func (*HTTPClient) CreateSendIntent(context.Context, string, SendRequest) (SendIntent, error) {
-	return SendIntent{}, ErrNotImplemented
-}
-
 // getJSON performs GET {baseURL}/users/{discordUserID}/{suffix} and decodes
 // the JSON response into out. 404 responses map to ErrUserNotFound.
 func (c *HTTPClient) getJSON(ctx context.Context, discordUserID, suffix string, out any) error {

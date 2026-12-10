@@ -33,6 +33,23 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.BotSharedSecret != "" {
 		t.Errorf("BotSharedSecret = %q, want empty", cfg.BotSharedSecret)
 	}
+	if cfg.WebWalletURL != "" {
+		t.Errorf("WebWalletURL = %q, want empty when unset", cfg.WebWalletURL)
+	}
+}
+
+func TestLoadWebWalletURL(t *testing.T) {
+	t.Setenv(EnvBotToken, "token")
+	t.Setenv(EnvWebWalletURL, "  http://localhost:8000/  ")
+	t.Setenv(EnvFile, "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.WebWalletURL != "http://localhost:8000/" {
+		t.Errorf("WebWalletURL = %q, want the trimmed URL", cfg.WebWalletURL)
+	}
 }
 
 func TestLoadFromEnvFile(t *testing.T) {
