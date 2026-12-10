@@ -2,6 +2,8 @@ package bot
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -75,76 +77,101 @@ const usageMessage = "Usage: `/send <recipient> <amount>`\n" +
 	"• **amount**: a positive WYRD amount (for example `1.5`)\n" +
 	"Example: `/send @someone 1.5`"
 
-// Execute handles one invocation by resolving the recipient, validating
-// the amount, and replying ephemerally with a web wallet confirmation link.
+// Execute preserves the synchronous Command interface for direct callers.
+// Discord dispatch uses Begin so it can defer the interaction before waiting.
 func (c *SendCommand) Execute(ctx context.Context, inv Invocation) (Response, error) {
-	c.log.Info("send command invoked",
-		"user_id", inv.UserID,
-		"guild_id", inv.GuildID,
-		"options", len(inv.Options))
+	execution, err := c.Begin(ctx, inv)
+	if err != nil {
+		return Response{}, err
+	}
+	if execution.Cancel != nil {
+		execution.Cancel()
+	}
+	return execution.Initial, nil
+}
+
+// Begin prepares the private confirmation link and opens the SSE watcher
+// before returning, ensuring the backend knows the request ID before the
+// user can submit from the wallet.
+func (c *SendCommand) Begin(ctx context.Context, inv Invocation) (*DeferredExecution, error) {
+	c.log.Info("send command invoked", "user_id", inv.UserID, "guild_id", inv.GuildID, "options", len(inv.Options))
+	private := func(content string) *DeferredExecution {
+		return &DeferredExecution{Initial: Response{Content: content, Ephemeral: true}}
+	}
 
 	recipientRaw := strings.TrimSpace(optionValue(inv, "recipient"))
 	if recipientRaw == "" {
-		return usageResponse(), nil
+		return private(usageMessage), nil
 	}
 	amountRaw := strings.TrimSpace(optionValue(inv, "amount"))
-
-	// The web wallet URL is operational configuration; without it the bot
-	// cannot hand out confirmation links. Report it as a misconfiguration
-	// rather than a user error.
 	base, err := parseWebWalletBaseURL(c.webWalletURL)
 	if err != nil {
-		c.log.Error("send command not usable: web wallet URL is not configured", "error", err)
-		return Response{
-			Content:   "The bot isn't configured with a web wallet URL yet, so I can't create confirmation links. Please ask an administrator to set `WYRDCOIN_WEB_WALLET_URL`.",
-			Ephemeral: true,
-		}, nil
+		return private("The bot isn't configured with a web wallet URL yet. Please ask an administrator to set `WYRDCOIN_WEB_WALLET_URL`."), nil
 	}
-
 	account, err := c.resolveRecipient(ctx, recipientRaw)
 	if err != nil {
 		if errors.Is(err, wyrdcoin.ErrUserNotFound) {
-			return Response{
-				Content:   "That user doesn't have a WYRDCOIN account yet — they need to enroll in the web wallet first.",
-				Ephemeral: true,
-			}, nil
+			return private("That user doesn't have a WYRDCOIN account yet — they need to enroll in the web wallet first."), nil
 		}
 		var unresolved *unresolvedRecipientError
 		if errors.As(err, &unresolved) {
-			return Response{Content: unresolved.Message(), Ephemeral: true}, nil
+			return private(unresolved.Message()), nil
 		}
-		c.log.Warn("send recipient lookup failed", "user_id", inv.UserID, "error", err)
-		return Response{}, err
+		return nil, err
 	}
-
 	amount, err := normalizeWYRDAmount(amountRaw)
 	if err != nil {
-		return Response{Content: err.Error(), Ephemeral: true}, nil
+		return private(err.Error()), nil
+	}
+	if sender, lookupErr := c.client.ResolveAccount(ctx, inv.UserID); lookupErr == nil && sender.ID == account {
+		return private("That's your own account — you can't send to yourself. 🙃"), nil
+	} else if lookupErr != nil && !errors.Is(lookupErr, wyrdcoin.ErrUserNotFound) {
+		c.log.Warn("sender account lookup failed; skipping self-send check", "user_id", inv.UserID, "error", lookupErr)
 	}
 
-	// Best-effort self-send guard: resolving the invoking user's own
-	// account is only possible when they are registered; an unregistered
-	// sender simply skips the check (the wallet would block the send
-	// anyway).
-	if sender, err := c.client.ResolveAccount(ctx, inv.UserID); err == nil && sender.ID == account {
-		return Response{
-			Content:   "That's your own account — you can't send to yourself. 🙃",
-			Ephemeral: true,
-		}, nil
-	} else if err != nil && !errors.Is(err, wyrdcoin.ErrUserNotFound) {
-		c.log.Warn("sender account lookup failed; skipping self-send check", "user_id", inv.UserID, "error", err)
-	}
-
-	link, err := buildSendLink(base, account, amount)
+	requestID, err := newSendRequestID()
 	if err != nil {
-		c.log.Error("failed to build send link", "error", err)
-		return Response{}, err
+		return nil, err
 	}
-
-	content := fmt.Sprintf("🔗 **Open your wallet to confirm this send:**\n%s\n\n"+
-		"Sending **%s WYRD** to `%s`"+
-		link, amount, account)
-	return Response{Content: content, Ephemeral: true}, nil
+	watcher, ok := c.client.(interface {
+		WatchSendRequest(context.Context, string) (<-chan string, error)
+	})
+	if !ok {
+		return private("Send status tracking is unavailable; please try again later."), nil
+	}
+	watchCtx, cancel := context.WithTimeout(ctx, wyrdcoin.SendRequestWaitLimit)
+	statusCh, err := watcher.WatchSendRequest(watchCtx, requestID)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	link, err := buildSendLink(base, account, amount, requestID)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	initial := Response{Content: fmt.Sprintf("🔗 **Open your wallet to confirm:**\n%s\n\nSending **%s WYRD** to `%s`. Nothing is sent until you review and confirm in the wallet.", link, amount, account), Ephemeral: true}
+	wait := func(waitCtx context.Context) (Response, bool, error) {
+		select {
+		case status, open := <-statusCh:
+			if !open {
+				return Response{Content: "The send status could not be confirmed. Please check your wallet before retrying.", Ephemeral: true}, false, nil
+			}
+			switch status {
+			case "submitted":
+				return Response{Content: fmt.Sprintf("✅ **Send submitted successfully.** <@%s> sent **%s WYRD** to `%s`.", inv.UserID, amount, account)}, true, nil
+			case "rejected":
+				return Response{Content: "The wallet did not submit this send. You can review the details and try again if appropriate.", Ephemeral: true}, false, nil
+			case "timeout":
+				return Response{Content: "The send request timed out without a submission. Check your wallet before trying again.", Ephemeral: true}, false, nil
+			default:
+				return Response{Content: "The send status could not be confirmed. Please check your wallet before retrying.", Ephemeral: true}, false, nil
+			}
+		case <-waitCtx.Done():
+			return Response{Content: "The send request timed out without a submission. Check your wallet before trying again.", Ephemeral: true}, false, nil
+		}
+	}
+	return &DeferredExecution{Initial: initial, Wait: wait, Cancel: cancel}, nil
 }
 
 // resolveRecipient maps the recipient input to a WYRDCOIN account address.
@@ -212,11 +239,14 @@ func parseWebWalletBaseURL(raw string) (*url.URL, error) {
 // buildSendLink renders the web wallet confirmation link for an account and
 // a validated WYRD amount, using the frontend's send-link contract:
 // `/?to=<account>&amount=<WYRD>` (see frontend/public/send-link.mjs).
-func buildSendLink(base *url.URL, account, amount string) (string, error) {
+func buildSendLink(base *url.URL, account, amount string, requestID ...string) (string, error) {
 	target := base.JoinPath("/")
 	query := url.Values{}
 	query.Set("to", account)
 	query.Set("amount", amount)
+	if len(requestID) > 0 {
+		query.Set("send_request_id", requestID[0])
+	}
 	target.RawQuery = query.Encode()
 	return target.String(), nil
 }
@@ -244,6 +274,14 @@ func normalizeWYRDAmount(raw string) (string, error) {
 }
 
 // usageResponse returns the usage message as an ephemeral reply.
+func newSendRequestID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
 func usageResponse() Response {
 	return Response{Content: usageMessage, Ephemeral: true}
 }

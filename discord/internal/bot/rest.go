@@ -91,6 +91,58 @@ func (c *restClient) respondToInteraction(ctx context.Context, inv Invocation, r
 	return nil
 }
 
+func (c *restClient) deferInteraction(ctx context.Context, inv Invocation) error {
+	return c.interactionRequest(ctx, http.MethodPost,
+		fmt.Sprintf("%s/interactions/%s/%s/callback", restBaseURL, inv.InteractionID, inv.Token),
+		map[string]any{"type": 5, "data": map[string]any{"flags": 64}}, "defer interaction")
+}
+
+func (c *restClient) editOriginal(ctx context.Context, inv Invocation, res Response) error {
+	return c.interactionRequest(ctx, http.MethodPatch,
+		fmt.Sprintf("%s/webhooks/%s/%s/messages/@original", restBaseURL, inv.AppID, inv.Token),
+		map[string]any{"content": res.Content}, "edit original interaction response")
+}
+
+func (c *restClient) createFollowup(ctx context.Context, inv Invocation, res Response) error {
+	return c.interactionRequest(ctx, http.MethodPost,
+		fmt.Sprintf("%s/webhooks/%s/%s", restBaseURL, inv.AppID, inv.Token),
+		map[string]any{"content": res.Content}, "create public interaction follow-up")
+}
+
+func (c *restClient) deleteOriginal(ctx context.Context, inv Invocation) error {
+	return c.interactionRequest(ctx, http.MethodDelete,
+		fmt.Sprintf("%s/webhooks/%s/%s/messages/@original", restBaseURL, inv.AppID, inv.Token),
+		nil, "delete original interaction response")
+}
+
+func (c *restClient) interactionRequest(ctx context.Context, method, target string, body any, action string) error {
+	var payload []byte
+	var err error
+	if body != nil {
+		payload, err = json.Marshal(body)
+		if err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bot "+c.token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return apiError(action, resp)
+	}
+	return nil
+}
+
 func apiError(action string, resp *http.Response) error {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	return fmt.Errorf("%s: %s %s: %s", action, resp.Request.Method, resp.Request.URL, bytes.TrimSpace(body))

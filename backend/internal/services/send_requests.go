@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"sync"
@@ -20,6 +21,76 @@ type sendRequest struct {
 	expires  time.Time
 	watchers int
 	changed  chan struct{}
+}
+
+// SendRequestSubscription is a registered watcher for one request ID.
+type SendRequestSubscription struct {
+	tracker *SendRequestTracker
+	entry   *sendRequest
+	once    sync.Once
+}
+
+// Subscribe registers a bounded watcher before any response headers are sent.
+func (t *SendRequestTracker) Subscribe(id string) (*SendRequestSubscription, error) {
+	e, err := t.get(id, true)
+	if err != nil {
+		return nil, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if e.status != "pending" || e.watchers >= t.maxWatchers {
+		return nil, ErrSendRequestUnavailable
+	}
+	e.watchers++
+	return &SendRequestSubscription{tracker: t, entry: e}, nil
+}
+
+// Close releases one watcher slot.
+func (s *SendRequestSubscription) Close() {
+	if s == nil || s.tracker == nil || s.entry == nil {
+		return
+	}
+	s.once.Do(func() {
+		s.tracker.mu.Lock()
+		s.entry.watchers--
+		s.tracker.mu.Unlock()
+	})
+}
+
+// Wait blocks until submission outcome, tracker expiry, or caller cancellation.
+func (s *SendRequestSubscription) Wait(ctx context.Context) (string, error) {
+	if s == nil || s.tracker == nil || s.entry == nil {
+		return "", ErrSendRequestUnavailable
+	}
+	t, e := s.tracker, s.entry
+	for {
+		t.mu.Lock()
+		status, changed, expiry := e.status, e.changed, e.expires
+		t.mu.Unlock()
+		if status != "pending" {
+			return status, nil
+		}
+		d := time.Until(expiry)
+		if d <= 0 {
+			t.mu.Lock()
+			if e.status == "pending" {
+				e.status = "timeout"
+				close(e.changed)
+				e.changed = make(chan struct{})
+			}
+			t.mu.Unlock()
+			continue
+		}
+		timer := time.NewTimer(d)
+		select {
+		case <-changed:
+			timer.Stop()
+		case <-timer.C:
+		case <-ctx.Done():
+			timer.Stop()
+			return "", ctx.Err()
+		}
+	}
 }
 
 var sendRequestIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
@@ -57,41 +128,16 @@ func (t *SendRequestTracker) get(id string, create bool) (*sendRequest, error) {
 
 // Watch creates an entry deterministically before submit, waits for final state or TTL.
 func (t *SendRequestTracker) Watch(id string, emit func(string) error) error {
-	e, err := t.get(id, true)
+	subscription, err := t.Subscribe(id)
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
-	if e.status != "pending" {
-		t.mu.Unlock()
-		return ErrSendRequestUnavailable
+	defer subscription.Close()
+	status, err := subscription.Wait(context.Background())
+	if err != nil {
+		return err
 	}
-	t.mu.Unlock()
-	t.mu.Lock()
-	if e.watchers >= t.maxWatchers {
-		t.mu.Unlock()
-		return ErrSendRequestUnavailable
-	}
-	e.watchers++
-	t.mu.Unlock()
-	defer func() { t.mu.Lock(); e.watchers--; t.mu.Unlock() }()
-	for {
-		t.mu.Lock()
-		status := e.status
-		ch := e.changed
-		expiry := e.expires
-		t.mu.Unlock()
-		if status != "pending" {
-			return emit(status)
-		}
-		timer := time.NewTimer(time.Until(expiry))
-		select {
-		case <-ch:
-			timer.Stop()
-		case <-timer.C:
-			t.finish(id, "timeout")
-		}
-	}
+	return emit(status)
 }
 
 // Finish transitions a known pending ID exactly once; unknown IDs aren't allocated by submit.
@@ -106,19 +152,6 @@ func (t *SendRequestTracker) Finish(id, status string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if e.status == "pending" && time.Now().Before(e.expires) {
-		e.status = status
-		close(e.changed)
-		e.changed = make(chan struct{})
-	}
-}
-func (t *SendRequestTracker) finish(id, status string) {
-	e, err := t.get(id, false)
-	if err != nil {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if e.status == "pending" {
 		e.status = status
 		close(e.changed)
 		e.changed = make(chan struct{})

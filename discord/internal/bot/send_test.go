@@ -18,6 +18,8 @@ type fakeSendClient struct {
 	accounts map[string]wyrdcoin.Account // Discord user ID -> account
 	err      error                       // forced error for ResolveAccount
 	calls    []string                    // Discord user IDs ResolveAccount was called with
+	watchIDs []string
+	statuses chan string
 }
 
 func (f *fakeSendClient) ResolveAccount(_ context.Context, discordUserID string) (wyrdcoin.Account, error) {
@@ -33,6 +35,14 @@ func (f *fakeSendClient) ResolveAccount(_ context.Context, discordUserID string)
 
 func (*fakeSendClient) GetUserBalance(context.Context, string) (wyrdcoin.UserBalance, error) {
 	return wyrdcoin.UserBalance{}, wyrdcoin.ErrNotImplemented
+}
+
+func (f *fakeSendClient) WatchSendRequest(_ context.Context, id string) (<-chan string, error) {
+	f.watchIDs = append(f.watchIDs, id)
+	if f.statuses != nil {
+		return f.statuses, nil
+	}
+	return make(chan string), nil
 }
 
 func sendCommand(client wyrdcoin.Client, webWalletURL string) *SendCommand {
@@ -67,13 +77,39 @@ func TestSendCommandAccountAddressRecipient(t *testing.T) {
 	if query.Get("amount") != "1.5" {
 		t.Errorf("link amount = %q, want 1.5", query.Get("amount"))
 	}
+	requestID := query.Get("send_request_id")
+	if len(requestID) != 32 || len(client.watchIDs) != 1 || client.watchIDs[0] != requestID {
+		t.Errorf("send request ID %q was not registered with watcher %v", requestID, client.watchIDs)
+	}
 	_ = link
 	if !strings.Contains(res.Content, "1.5 WYRD") {
 		t.Errorf("reply = %q, want it to echo the amount", res.Content)
 	}
 	// The reply must make clear nothing was sent yet.
-	if !strings.Contains(res.Content, "Nothing has been sent") {
+	if !strings.Contains(res.Content, "Nothing is sent until") {
 		t.Errorf("reply = %q, want an explicit not-yet-sent warning", res.Content)
+	}
+}
+
+func TestSendCommandBeginWaitsForBackendSubmissionStatus(t *testing.T) {
+	client := &fakeSendClient{statuses: make(chan string, 1)}
+	client.statuses <- "submitted"
+	cmd := sendCommand(client, "https://wallet.example")
+	execution, err := cmd.Begin(context.Background(), sendInvocation(
+		Option{Name: "recipient", Value: sendTestAccount}, Option{Name: "amount", Value: "2"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer execution.Cancel()
+	if !execution.Initial.Ephemeral || !strings.Contains(execution.Initial.Content, "send_request_id=") {
+		t.Fatalf("initial response = %+v, want private confirmation link with request ID", execution.Initial)
+	}
+	final, public, err := execution.Wait(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !public || final.Ephemeral || !strings.Contains(final.Content, "submitted successfully") {
+		t.Errorf("final response/public = %+v/%v, want public submitted result", final, public)
 	}
 }
 

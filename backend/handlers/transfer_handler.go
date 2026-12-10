@@ -65,22 +65,28 @@ func (h *TransferHandler) SendRequestEvents(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "not configured", http.StatusServiceUnavailable)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache, no-store")
-	w.Header().Set("X-Accel-Buffering", "no")
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
-	err := h.SendRequests.Watch(r.PathValue("sendRequestID"), func(status string) error {
-		_, e := fmt.Fprintf(w, "event: %s\ndata: {\"status\":\"%s\"}\n\n", status, status)
-		flusher.Flush()
-		return e
-	})
+	subscription, err := h.SendRequests.Subscribe(r.PathValue("sendRequestID"))
+	if err != nil {
+		http.Error(w, "send request unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	defer subscription.Close()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache, no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush() // establish the stream only after the ID is registered
+	status, err := subscription.Wait(r.Context())
 	if err != nil {
 		return
 	}
+	_, _ = fmt.Fprintf(w, "event: %s\ndata: {\"status\":\"%s\"}\n\n", status, status)
+	flusher.Flush()
 }
 
 // Prepare validates intent, generates node work, and returns an unsigned block template.

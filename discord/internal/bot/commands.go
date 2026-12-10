@@ -58,6 +58,22 @@ type Command interface {
 	Execute(ctx context.Context, inv Invocation) (Response, error)
 }
 
+// DeferredExecution represents a command whose response needs to remain
+// open while external work completes. Initial is shown privately after the
+// interaction is deferred; Wait returns the final response and whether it
+// should be posted publicly. Cancel releases any long-lived resources.
+type DeferredExecution struct {
+	Initial Response
+	Wait    func(context.Context) (Response, bool, error)
+	Cancel  func()
+}
+
+// DeferredCommand is used for interactions that may outlast Discord's
+// initial-response deadline. The bot defers ephemerally before calling Begin.
+type DeferredCommand interface {
+	Begin(ctx context.Context, inv Invocation) (*DeferredExecution, error)
+}
+
 // Registry holds the bot's commands in registration order.
 type Registry struct {
 	commands map[string]Command

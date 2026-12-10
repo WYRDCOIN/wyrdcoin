@@ -667,6 +667,29 @@ test('insufficient total funds never prompt for a passphrase', async t => {
   assert.deepEqual(events, []);
 });
 
+test('send-link request ID is included only in that transfer submission', async t => {
+  let request;
+  const fixture = signingFixture(t, {
+    submit(options) { request = options; return Response.json({hash}); },
+    async refreshBalance() { return review.balance; },
+  });
+  assert.equal(fixture.view.applySendLink({
+    recipient: review.recipient, amount: draftAmount, sendRequestId: 'req_123',
+    recipientValid: true, amountValid: true,
+  }), true);
+  const worker = await waitForWorker(fixture);
+  worker.onmessage({data: signature});
+  await new Promise(resolve => setImmediate(resolve));
+  const workWorker = fixture.workWorker();
+  assert.ok(workWorker);
+  workWorker.onmessage({data: work});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(JSON.parse(request.body), {
+    transfer_id: 'secret', signature, work, send_request_id: 'req_123',
+  });
+  fixture.view.reset();
+});
+
 test('applySendLink fills the form and starts the send only for a complete valid link', async t => {
   const fetch = t.mock.method(globalThis, 'fetch',
     async () => preparedResponse(new Date(Date.now() + 10_000).toISOString()));
