@@ -71,6 +71,43 @@ func transferHandlerRequest(t *testing.T, handler http.Handler, method, path, bo
 	return recorder
 }
 
+func TestSendRequestEventsRouteAndMethod(t *testing.T) {
+	tracker := services.NewSendRequestTracker()
+	handler := NewTransferHandler(nil)
+	handler.SendRequests = tracker
+	mux := http.NewServeMux()
+	mux.HandleFunc("/send-requests/{sendRequestID}/events", handler.SendRequestEvents)
+
+	bad := httptest.NewRecorder()
+	mux.ServeHTTP(bad, httptest.NewRequest(http.MethodPost, "/send-requests/route_123/events", nil))
+	if bad.Code != http.StatusMethodNotAllowed || bad.Header().Get("Allow") != http.MethodGet {
+		t.Fatalf("POST status/Allow = %d/%q", bad.Code, bad.Header().Get("Allow"))
+	}
+
+	response := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		r := httptest.NewRecorder()
+		mux.ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/send-requests/route_123/events", nil))
+		response <- r
+	}()
+	deadline := time.Now().Add(time.Second)
+	for {
+		tracker.Finish("route_123", "submitted")
+		select {
+		case r := <-response:
+			if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), "event: submitted\ndata:") {
+				t.Fatalf("SSE response = %d %q", r.Code, r.Body.String())
+			}
+			return
+		default:
+			if time.Now().After(deadline) {
+				t.Fatal("watcher did not complete")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+}
+
 func TestTransferHandlerPrepareReturnsUnsignedTemplate(t *testing.T) {
 	template := &services.TransferTemplate{TransferID: "opaque-id", WorkRoot: "frontier", Block: blockchain.Block{Account: "nano_sender", Balance: "60", LinkAsAccount: handlerTransferRecipient}}
 	service := &transferHandlerService{template: template}

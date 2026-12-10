@@ -113,8 +113,10 @@ func NewApplication() (*Application, error) {
 	enrollment := &handlers.EnrollmentHandler{Enrollment: services.NewWalletEnrollment(app.db.Connection().DB())}
 	app.live = liveupdates.NewService(walletService, transferService)
 	transferService.SetLiveNotifier(app.live)
+	transferHandler := handlers.NewTransferHandler(transferService)
+	transferHandler.SendRequests = services.NewSendRequestTracker()
 	mux := api.SetupRoutesWithLiveUpdates(authHandler, handlers.NewWalletHandler(walletService),
-		handlers.NewTransferHandler(transferService), enrollment, app.live, sessions, users)
+		transferHandler, enrollment, app.live, sessions, users)
 	mux.Handle("/health", handlers.NewHealthHandler(app.db.Ping, app.nano.HealthCheck))
 	app.router = middleware.LogRequests(logger, mux)
 	return app, nil

@@ -33,7 +33,8 @@ type TransferOperations interface {
 // never receives or handles private keys.
 type TransferHandler struct {
 	BaseHandler
-	Transfers TransferOperations
+	Transfers    TransferOperations
+	SendRequests *services.SendRequestTracker
 }
 
 // NewTransferHandler creates a transfer handler backed by a transfer service.
@@ -51,6 +52,35 @@ type transferSubmitPayload struct {
 	Signature     string `json:"signature"`
 	Work          string `json:"work"`
 	SendRequestID string `json:"send_request_id,omitempty"`
+}
+
+// SendRequestEvents streams the short-lived submit result for an opaque request ID.
+func (h *TransferHandler) SendRequestEvents(w http.ResponseWriter, r *http.Request) {
+	if r == nil || r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if h == nil || h.SendRequests == nil {
+		http.Error(w, "not configured", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache, no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	err := h.SendRequests.Watch(r.PathValue("sendRequestID"), func(status string) error {
+		_, e := fmt.Fprintf(w, "event: %s\ndata: {\"status\":\"%s\"}\n\n", status, status)
+		flusher.Flush()
+		return e
+	})
+	if err != nil {
+		return
+	}
 }
 
 // Prepare validates intent, generates node work, and returns an unsigned block template.
@@ -147,8 +177,14 @@ func (h *TransferHandler) Transfer(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := h.Transfers.SubmitPreparedTransfer(r.Context(), userID, accountID, payload.TransferID, payload.Signature, payload.Work)
 	if err != nil {
+		if payload.SendRequestID != "" {
+			h.SendRequests.Finish(payload.SendRequestID, "rejected")
+		}
 		h.writeTransferServiceError(w, err)
 		return
+	}
+	if payload.SendRequestID != "" {
+		h.SendRequests.Finish(payload.SendRequestID, "submitted")
 	}
 	h.WriteJSON(w, http.StatusOK, struct {
 		Hash string `json:"hash"`

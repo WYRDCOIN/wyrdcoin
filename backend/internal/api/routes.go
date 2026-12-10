@@ -201,6 +201,9 @@ func SetupRoutesWithLiveUpdates(authHandler *handlers.AuthHandler, walletHandler
 		protected.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("/wallet/{accountId}/transfer", registerTransfer)
+	if transferHandler != nil {
+		mux.HandleFunc("/send-requests/{sendRequestID}/events", transferHandler.SendRequestEvents)
+	}
 	if live != nil {
 		var protected http.Handler = live
 		protected = resolveWalletUser(protected)
