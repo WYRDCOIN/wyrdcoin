@@ -6,6 +6,10 @@ The dashboard shows your exact balance, public account ID, and wallet lock state
 
 A successful send or claim keeps the wallet unlocked across reloads in the same tab for up to one week. Use **Lock** before leaving a shared browser; signing out also clears the saved unlock. Using an existing unlock does not restart the timer or extend your sign-in session. If browser storage is blocked, the unlock only lasts while the page remains open.
 
+## Send links
+
+The dashboard accepts **send links** of the form `/?to=<account ID>&amount=<WYRD>`, for example `http://localhost:8000/?to=wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3&amount=1.5`. When the wallet finishes loading, the recipient and amount fields are filled from the link and the link parameters are removed from the address bar so a reload never restarts the flow. If both values are valid (the recipient passes the account ID checksum and the amount is a positive WYRD value with up to 30 decimal places), the send flow starts and you must still confirm the exact amount and recipient in the review dialog, or unlock the wallet, before anything is signed; canceling sends nothing. If either value is missing or invalid, nothing is prepared: the fields keep the link's values and an error asks you to check the details and press **Send** yourself. Send links only ever prepare a transfer; they never send on their own.
+
 ## Live updates
 
 After your wallet loads, the dashboard opens an authenticated same-origin WebSocket at `/api/ws` (the contract is documented in [backend/docs/api.md](../backend/docs/api.md)). A first `snapshot` message seeds the page, then `balance` and `pending` deltas keep the overview, the incoming list, and the pending-requests list current without a refresh. If the connection drops, the client reconnects with backoff and resynchronizes from the next `snapshot`; the page stays fully usable in the meantime, and browsers without WebSocket support simply keep the manual refresh behavior. Active send and claim flows own their own display, so live pushes are skipped while one is running.

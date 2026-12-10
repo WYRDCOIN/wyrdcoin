@@ -666,3 +666,43 @@ test('insufficient total funds never prompt for a passphrase', async t => {
   assert.deepEqual(fixture.calls, []);
   assert.deepEqual(events, []);
 });
+
+test('applySendLink fills the form and starts the send only for a complete valid link', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch',
+    async () => preparedResponse(new Date(Date.now() + 10_000).toISOString()));
+  const {get, view} = sendFixture();
+  view.setAccount('sender');
+  assert.equal(view.applySendLink({
+    recipient: 'recipient', amount: draftAmount, recipientValid: true, amountValid: true,
+  }), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(get('recipient').value, 'recipient');
+  assert.equal(get('amount').value, draftAmount);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('applySendLink keeps an incomplete link in the fields and asks for correction without a request', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected request'));
+  const fixture = sendFixture();
+  const {get, view} = fixture;
+  view.setAccount('sender');
+  assert.equal(view.applySendLink({
+    recipient: 'recipient', amount: 'abc', recipientValid: true, amountValid: false,
+  }), false);
+  assert.equal(get('recipient').value, 'recipient');
+  assert.equal(get('amount').value, 'abc');
+  assert.equal(get('status').textContent, copy.sendLinkIncomplete);
+  assert.equal(fixture.focused, 'recipient');
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('applySendLink does nothing before the wallet account loads', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected request'));
+  const {get, view} = sendFixture();
+  view.reset();
+  assert.equal(view.applySendLink({
+    recipient: 'recipient', amount: draftAmount, recipientValid: true, amountValid: true,
+  }), false);
+  assert.equal(get('recipient').value, '');
+  assert.equal(fetch.mock.callCount(), 0);
+});

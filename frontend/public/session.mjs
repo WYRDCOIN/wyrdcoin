@@ -8,6 +8,7 @@ import {createLiveUpdates} from './live-updates.mjs';
 import {createPendingView} from './pending.mjs';
 import {createPassphraseDialog} from './passphrase-dialog.mjs';
 import {createSendView} from './send.mjs';
+import {takeSendLink} from './send-link.mjs';
 import {clearWalletUnlock} from './wallet-unlock.mjs';
 import {formatWyrd} from './amount.mjs';
 
@@ -244,6 +245,10 @@ async function checkSession(setupMessage = '') {
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
       overview.hidden = false;
+      // A send link only pre-fills and starts the send flow; its review
+      // dialog or passphrase prompt still confirms before anything is sent.
+      const sendLink = takeSendLink();
+      if (sendLink) sendView.applySendLink(sendLink);
       startLiveUpdates();
     }
     status.textContent = '';

@@ -55,6 +55,7 @@ export const copy = {
   transferOutcomeUnknown: "Transfer status unknown. Reload and check your balance and transaction history before sending again.",
   stoppingClaims: "Stopping. Any acceptance already submitted may still complete.",
   transferCanceled: "Transfer canceled.",
+  sendLinkIncomplete: "That send link is incomplete or invalid. Check the details, then press Send.",
 
   // Accepting incoming transfers and lock state
   walletLockTimedOut: "Wallet locked: unlock timed out.",

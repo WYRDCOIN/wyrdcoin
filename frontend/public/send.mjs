@@ -436,6 +436,24 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
     }
   }
 
+  // Fill the form from a send link and start the send only when the link is
+  // complete and valid; the review dialog (or passphrase prompt) still gates
+  // signing, so nothing is sent without confirmation. Otherwise keep the
+  // link's values in the fields and ask the user to correct them.
+  function applySendLink({recipient, amount, recipientValid, amountValid}) {
+    if (!accountId || needsReload || pending) return false;
+    recipientInput.value = recipient;
+    amountInput.value = amount;
+    refreshValidation();
+    if (!recipientValid || !amountValid) {
+      status.textContent = copy.sendLinkIncomplete;
+      recipientInput.focus();
+      return false;
+    }
+    send({preventDefault() {}});
+    return true;
+  }
+
   function cancel() {
     if (submitting || !pending) return;
     if (funding) {
@@ -458,5 +476,5 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
   form.addEventListener('submit', send);
   cancelButton.addEventListener('click', cancel);
   refreshValidation();
-  return {setAccount, updateBalance, reset: () => setAccount(undefined)};
+  return {setAccount, updateBalance, reset: () => setAccount(undefined), applySendLink};
 }
