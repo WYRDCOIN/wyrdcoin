@@ -33,6 +33,29 @@ go run ./scripts/cmd/generate-genesis load-key --network beta --rpc-url http://[
 
 Verify with `curl -s -d '{"action":"version"}' http://[::1]:55000` (the `network_identifier` must be the beta genesis hash `5812D4BE635A93787B5EFCF02076B7F838A2FE52E803208AE212A1D0CE3545FF`) and `{"action":"representatives_online"}`. A rep only appears online after it has voted on a block, so send a test transaction first.
 
+### Multi-node peering on beta
+
+Beta nodes peer over TCP on the network's default peering port (54000 for beta). Preconfigured peers are given via `preconfigured_peers` in the node config or the `NANO_DEFAULT_PEER` environment variable. A peer entry may carry an explicit port:
+
+- `[::1]:54000` — bracketed IPv6 literal with port; dialed directly.
+- `192.0.2.5:54000` — IPv4 literal with port; dialed directly.
+- `hostname` or a bare IPv6 literal (e.g. `::1`) — resolved and dialed on the network's default peering port (historical behavior).
+
+Explicit ports let several nodes share one host, each with its own `node.peering_port`:
+
+```bash
+# Node A: default peering port 54000, RPC 55000
+./node/nano-node/nano_node --daemon --network beta --data_path ./nano_data/beta-a \
+  --enable_rpc --enable_voting --rpcconfig 'address="::1"' --rpcconfig port=55000 --rpcconfig enable_control=true
+
+# Node B: peering port 54001, RPC 55001, peered with node A
+NANO_DEFAULT_PEER="[::1]:54000" ./node/nano-node/nano_node --daemon --network beta \
+  --data_path ./nano_data/beta-b --config node.peering_port=54001 \
+  --enable_rpc --rpcconfig 'address="::1"' --rpcconfig port=55001 --rpcconfig enable_control=true
+```
+
+Verify with `{"action":"peers"}` on each node and `{"action":"block_count"}` — a newly peered node bootstraps the chain from its peer. Only one node needs the genesis key loaded (`--enable_voting` + `load-key`) for transactions to confirm; the others confirm through it.
+
 ## Fixed total supply
 
 Beta uses a **fixed total supply** instead of Nano's max-uint128 ledger constant: 100,000,000 WRD (10^8 nano × 10^30 raw = 10^38 raw units) held entirely by the genesis account at block height 1. The supply is wired through in three coordinated places:
