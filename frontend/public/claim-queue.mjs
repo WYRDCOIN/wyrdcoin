@@ -1,6 +1,5 @@
 import {copy} from './copy.mjs';
 import {apiRequest} from './api.mjs';
-import {formatWyrd} from './amount.mjs';
 import {claimOutcomeUnknown, prepareClaim, publishClaim} from './claim-api.mjs';
 import {enrollmentPath} from './enrollment-client.mjs';
 import {fetchIncomingPage, readWalletFunds} from './incoming.mjs';
@@ -11,8 +10,11 @@ import {clearWalletUnlock, readWalletUnlock, saveWalletUnlock} from './wallet-un
 const unlockAttemptMs = 60_000;
 const pollMs = 15_000;
 
+// Automatic acceptance is the only behavior: whenever the wallet is
+// unlocked, pending incoming transfers are claimed without further input.
+// The explicit unlock action exists to make accepting funds deliberate.
 export function createClaimQueue({status, stop, beginOperation, refreshWallet, requestPassphrase, onLockChange = () => {}}) {
-  let accountId, enabled, session, active, poll;
+  let accountId, session, active, poll;
 
   function render() {
     stop.hidden = !session;
@@ -35,21 +37,13 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     previous?.controller.abort();
     previous?.release();
     accountId = id;
-    enabled = false;
     status.textContent = '';
     lock(preserveUnlock);
     if (id) readWalletUnlock(id);
   }
 
-  function setEnabled(value) {
-    const wasEnabled = enabled;
-    enabled = value;
-    if (!enabled && wasEnabled) lock();
-    else if (enabled && !wasEnabled) schedule(0);
-  }
-
-  function begin(explicit = false) {
-    if ((!enabled && !explicit) || !accountId || active) return;
+  function begin() {
+    if (!accountId || active) return;
     const release = beginOperation();
     if (!release) return;
     active = {release, accountId, controller: new AbortController()};
@@ -59,7 +53,7 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
 
   function schedule(delay = pollMs) {
     clearTimeout(poll);
-    if (!enabled || !session?.ready) return;
+    if (!session?.ready) return;
     poll = setTimeout(() => {
       const operation = begin();
       if (operation) void drain(operation, session, {automatic: true});
@@ -116,10 +110,10 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     unlocked.controller.signal.throwIfAborted();
   }
 
-  async function drain(operation, unlocked, {automatic = false, initial, target, selected, single = false} = {}) {
+  async function drain(operation, unlocked, {automatic = false, initial, target} = {}) {
     const {accountId, controller: {signal}} = operation;
     const local = AbortSignal.any([signal, unlocked.controller.signal]);
-    let accepted = 0, previous = initial?.previous, publishing = false, unknown = false, summary, reached = false;
+    let accepted = 0, previous = initial?.previous, publishing = false, unknown = false, summary, reached = false, selected;
     try {
       checkUnlocked(unlocked);
       let balance = initial?.balance;
@@ -170,7 +164,6 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
         accepted++;
         // The dashboard is confirmed-only; build on our last accepted frontier.
         balance = prepared.block.balance;
-        if (single) break;
       }
       summary = accepted ? copy.claimsAcceptedSummary(accepted) :
         reached ? copy.fundingAlreadyCovered : copy.noClaimableTransfers;
@@ -248,25 +241,21 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     return session;
   }
 
-  async function requestClaim(selected, trigger) {
+  async function acceptPending(trigger) {
     if (!globalThis.isSecureContext || typeof Worker !== 'function') {
       status.textContent = copy.claimBrowserRequired;
       return;
     }
-    const operation = begin(true);
+    const operation = begin();
     if (!operation) return;
     const {signal} = operation.controller;
-    const options = {selected, single: Boolean(selected && !enabled)};
+    const options = {};
     const unlocked = currentUnlock(operation.accountId);
     if (unlocked) {
       status.focus?.();
       return drain(operation, unlocked, options);
     }
-    const title = selected ? copy.claimIncomingTransfer : copy.claimAllIncomingFunds;
-    const description = selected ? (enabled ?
-      copy.autoClaimDescription(formatWyrd(selected.amount), selected.reference) :
-      copy.manualClaimDescription(formatWyrd(selected.amount), selected.reference)) : undefined;
-    let passphrase = await requestPassphrase({title, description, action: selected ? copy.claim : copy.claimAll}, signal);
+    let passphrase = await requestPassphrase({title: copy.unlockWalletToAccept, action: copy.acceptFunds}, signal);
     if (signal.aborted || !passphrase) {
       finish(operation);
       if (!signal.aborted && trigger?.isConnected) trigger.focus();
@@ -333,9 +322,8 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
 
   stop.addEventListener('click', () => lock());
   render();
-  return {setAccount, setEnabled, requestClaim, unlockForSend, borrowForSend, restoreUnlock,
-    autoClaimEnabled: () => Boolean(enabled),
+  return {setAccount, acceptPending, unlockForSend, borrowForSend, restoreUnlock,
     claimForSend: (account, signal, target) => drainForSend(account, signal, {target}),
-    afterSend: (account, signal, initial) => enabled && drainForSend(account, signal, {initial, automatic: true}),
+    afterSend: (account, signal, initial) => drainForSend(account, signal, {initial, automatic: true}),
     reset: (preserveUnlock = false) => setAccount(undefined, preserveUnlock)};
 }

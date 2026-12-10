@@ -76,13 +76,8 @@ export const copy = {
   claimWrongPassphrase: "Couldn’t unlock wallet. Check your passphrase and try again.",
   claimUnlockFailed: "Couldn’t unlock wallet. Review your incoming transfers and try again.",
   claimBrowserRequired: "Use HTTPS or localhost and a current browser to accept incoming transfers.",
-  claimIncomingTransfer: "Accept transfer",
-  claimAllIncomingFunds: "Accept all transfers",
-  autoClaimDescription: (amount, reference) => `Accept ${amount} from ${reference}.`,
-  manualClaimDescription: (amount, reference) => `Accept ${amount} from ${reference}.`,
-  claim: "Accept",
-  claimAll: "Accept all",
-  claimStopped: "Stopped accepting incoming transfers. Any acceptance already submitted may still complete.",
+  unlockWalletToAccept: "Unlock wallet to accept funds",
+  acceptFunds: "Accept funds",
 
   // Incoming transfers
   loadingIncomingTransfers: "Loading incoming transfers…",
@@ -90,7 +85,6 @@ export const copy = {
   sender: "Sender",
   unknown: "Unknown",
   amount: "Amount",
-  claimButtonLabel: (amount, reference) => `Accept ${amount} from source ${reference}`,
   loadMoreIncomingTransfers: "Load more incoming transfers",
   incomingLoadFailed: "Could not load incoming transfers. Try again.",
   retryIncomingTransfers: "Retry incoming transfers",
@@ -146,11 +140,6 @@ export const copy = {
   signingOut: "Signing out…",
   signOutFailedWithWallet: "Could not confirm sign-out. Try again, or reload your wallet and check transaction history before sending.",
   signOutFailed: "Could not confirm sign-out. Try again.",
-
-  // Preferences
-  autoClaimPreference: "Automatically accept while the wallet is unlocked",
-  preferenceLoadFailed: "Couldn’t load the automatic acceptance preference. Reload to try again.",
-  preferenceSaveFailed: "Couldn’t verify the saved preference. Automatic acceptance is off for this page; reload to check.",
 
   // Live updates
   pendingRequests: "Pending requests",

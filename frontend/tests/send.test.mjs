@@ -474,7 +474,7 @@ for (const action of ['cancel', 'reset', 'expire', 'late result', 'invalid resul
   });
 }
 
-function reusableUnlock(t, {autoClaim = false, claimResult, alreadyUnlocked = false} = {}) {
+function reusableUnlock(t, {claimResult, alreadyUnlocked = false} = {}) {
   const events = [];
   const controller = new AbortController();
   const handle = {signal: controller.signal, lock: () => controller.abort(), retain: () => events.push('retain'), signer: {
@@ -487,7 +487,6 @@ function reusableUnlock(t, {autoClaim = false, claimResult, alreadyUnlocked = fa
     },
   }};
   const queue = {
-    autoClaimEnabled: () => autoClaim,
     borrowForSend: account => alreadyUnlocked && account === review.accountId ? handle : undefined,
     async unlockForSend(account, backup, passphrase) {
       assert.equal(account, review.accountId);
@@ -515,7 +514,7 @@ function reusableUnlock(t, {autoClaim = false, claimResult, alreadyUnlocked = fa
 
 for (const outcome of ['accepted', 'stale', 'uncertain']) {
   test(`funded send with automatic claiming: ${outcome}`, async t => {
-    const {queue, events, locked} = reusableUnlock(t, {autoClaim: true});
+    const {queue, events, locked} = reusableUnlock(t);
     const fixture = signingFixture(t, {claimQueue: queue, incoming: '40',
       submit() {
         events.push('submit');
@@ -535,7 +534,7 @@ for (const outcome of ['accepted', 'stale', 'uncertain']) {
   });
 }
 
-test('a regular send keeps the wallet unlocked with automatic claiming off', async t => {
+test('a regular send keeps the wallet unlocked and anchors automatic claims', async t => {
   const {queue, events, locked} = reusableUnlock(t);
   const fixture = signingFixture(t, {claimQueue: queue,
     submit() { events.push('submit'); return Response.json({hash}); },
@@ -545,7 +544,7 @@ test('a regular send keeps the wallet unlocked with automatic claiming off', asy
   await new Promise(resolve => setImmediate(resolve));
   fixture.workWorker().onmessage({data: work});
   await sending;
-  assert.deepEqual(events, ['unlock', 'sign', 'submit', 'refresh', 'retain']);
+  assert.deepEqual(events, ['unlock', 'sign', 'submit', 'refresh', 'auto-claim', 'retain']);
   assert.equal(locked(), false);
 });
 
@@ -572,8 +571,8 @@ for (const action of ['send', 'fund and send', 'cancel', 'lock during review']) 
     if (action === 'send' || funded) fixture.workWorker().onmessage({data: work});
     await sending;
     assert.equal(fixture.calls.includes('/api/wallet/enrollment'), false);
-    assert.deepEqual(events, funded ? ['fund', 'sign', 'submit', 'retain'] :
-      action === 'send' ? ['sign', 'submit', 'retain'] : []);
+    assert.deepEqual(events, funded ? ['fund', 'sign', 'submit', 'auto-claim', 'retain'] :
+      action === 'send' ? ['sign', 'submit', 'auto-claim', 'retain'] : []);
     assert.equal(locked(), action === 'lock during review');
   });
 }
@@ -625,7 +624,7 @@ for (const action of ['send', 'cancel prompt', 'cancel while funding', 'uncertai
     assert.deepEqual(fixture.calls, ['/api/wallet/enrollment', `${submitPath}/prepare`]);
     fixture.workWorker().onmessage({data: work});
     await sending;
-    assert.deepEqual(events, ['unlock', 'fund', 'refresh', 'sign', 'submit', 'refresh', 'retain']);
+    assert.deepEqual(events, ['unlock', 'fund', 'refresh', 'sign', 'submit', 'refresh', 'auto-claim', 'retain']);
     assert.equal(fixture.calls.filter(path => path.endsWith('/enrollment')).length, 1);
     assert.equal(fixture.prompts.length, 1);
     assert.equal(locked(), false);

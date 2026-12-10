@@ -2,9 +2,9 @@
 
 It consists of simple html/css/js with no framework. The UI follows a brutalist approach with mostly text and minimal styling.
 
-The dashboard shows your exact balance, public account ID, and wallet lock state, and links to transaction history. In **Incoming transfers**, use **Accept** for a specific transfer or **Accept all** for all confirmed incoming transfers. Accepting transfers asks for a passphrase only when the wallet is locked. Select **Send** to review and authorize the exact amount and recipient; that review only asks for a passphrase when the wallet is locked. If you need incoming funds to cover the send, the review asks you to authorize both accepting the funds and sending them.
+The dashboard shows your exact balance, public account ID, and wallet lock state, and links to transaction history. In **Incoming transfers**, use the single **Unlock wallet to accept funds** action (labeled **Accept funds** while the wallet is already unlocked) to unlock the wallet and accept all pending incoming transfers. Incoming transfers are then accepted automatically for as long as the wallet stays unlocked; accepting is never a per-transfer action. Select **Send** to review and authorize the exact amount and recipient; that review only asks for a passphrase when the wallet is locked. If you need incoming funds to cover the send, the review asks you to authorize both accepting the funds and sending them.
 
-A successful send or claim keeps the wallet unlocked across reloads in the same tab for up to one week, even with automatic claiming off. Use **Lock** before leaving a shared browser. Turning off automatic claiming or signing out also clears the saved unlock. Using an existing unlock does not restart the timer or extend your sign-in session. If browser storage is blocked, the unlock only lasts while the page remains open.
+A successful send or claim keeps the wallet unlocked across reloads in the same tab for up to one week. Use **Lock** before leaving a shared browser; signing out also clears the saved unlock. Using an existing unlock does not restart the timer or extend your sign-in session. If browser storage is blocked, the unlock only lasts while the page remains open.
 
 ## Live updates
 

@@ -8,7 +8,6 @@ import {createLiveUpdates} from './live-updates.mjs';
 import {createPendingView} from './pending.mjs';
 import {createPassphraseDialog} from './passphrase-dialog.mjs';
 import {createSendView} from './send.mjs';
-import {createWalletPreferences} from './wallet-preferences.mjs';
 import {clearWalletUnlock} from './wallet-unlock.mjs';
 import {formatWyrd} from './amount.mjs';
 
@@ -30,7 +29,7 @@ const walletTotal = document.querySelector('#wallet-total');
 const walletIncoming = document.querySelector('#wallet-incoming');
 const incomingControls = document.querySelector('#incoming-controls');
 const lockState = document.querySelector('#wallet-lock-state');
-const claimAll = document.querySelector('#claim-all');
+const unlockAccept = document.querySelector('#unlock-accept');
 const queueSection = document.querySelector('#claim-queue');
 const lockButton = document.querySelector('#claim-queue-stop');
 const sendSection = document.querySelector('#wallet-send');
@@ -69,22 +68,20 @@ const claimQueue = queueSection ? createClaimQueue({
   onLockChange(locked) {
     const message = locked ? copy.walletLocked : copy.walletUnlocked;
     if (lockState.textContent !== message) lockState.textContent = message;
+    if (unlockAccept) unlockAccept.textContent = locked ? copy.unlockWalletToAccept : copy.acceptFunds;
   },
 }) : null;
 lockButton?.addEventListener('click', () => lockState.focus());
-claimAll?.addEventListener('click', () => claimQueue.requestClaim(undefined, claimAll));
-const preferences = queueSection ? createWalletPreferences({
-  checkbox: document.querySelector('#claim-queue-auto'),
-  status: document.querySelector('#claim-queue-preference-status'),
-  setAutoClaim: claimQueue.setEnabled,
-}) : null;
+// Accepting pending funds is one explicit action: unlock the wallet when it
+// is locked, then accept every pending incoming transfer. While the wallet
+// stays unlocked, new transfers are accepted automatically.
+unlockAccept?.addEventListener('click', () => claimQueue.acceptPending(unlockAccept));
 const incomingMore = document.querySelector('#incoming-more');
 const incomingView = incomingMore ? createIncomingView({
   status: document.querySelector('#incoming-status'),
   list: incomingList,
   more: incomingMore,
-  claimAll,
-  reviewClaim: claimQueue?.requestClaim,
+  acceptButton: unlockAccept,
 }) : null;
 incomingMore?.addEventListener('click', incomingView.loadMore);
 const sendView = sendSection ? createSendView(sendSection, {
@@ -113,7 +110,6 @@ function clearWallet(preserveUnlock = false) {
   incomingView?.reset();
   pendingView?.reset();
   claimQueue?.reset(preserveUnlock);
-  preferences?.reset();
   sendView?.reset();
   if (historyLink) {
     historyLink.hidden = true;
@@ -244,7 +240,6 @@ async function checkSession(setupMessage = '') {
       if (hasIncoming) void incomingView.refresh(account.id, signal, hasIncoming);
       else incomingView.setAccount(account.id, hasIncoming);
       claimQueue?.setAccount(account.id);
-      void preferences?.load(account.id);
       void claimQueue?.restoreUnlock();
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;
@@ -319,7 +314,6 @@ async function logout() {
   clearWalletUnlock();
   sendView?.reset();
   claimQueue?.reset();
-  preferences?.reset();
   status.textContent = copy.signingOut;
   try {
     await apiRequest('/auth/logout', {method: 'POST'});

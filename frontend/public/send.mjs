@@ -401,13 +401,11 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
         signal.throwIfAborted();
         status.textContent = accepted;
         if (unlocked && !unlocked.signal.aborted) {
-          if (claimQueue.autoClaimEnabled()) {
-            // The refresh may still show a confirmed balance from before the send.
-            // Anchor the first claim to the accepted send's frontier and balance.
-            const claims = await claimQueue.afterSend(sender, signal, {previous: result.hash, balance: prepared.block.balance});
-            signal.throwIfAborted();
-            needsReload = Boolean(claims?.needsReload);
-          }
+          // The refresh may still show a confirmed balance from before the send.
+          // Anchor the first claim to the accepted send's frontier and balance.
+          const claims = await claimQueue.afterSend(sender, signal, {previous: result.hash, balance: prepared.block.balance});
+          signal.throwIfAborted();
+          needsReload = Boolean(claims?.needsReload);
           keepUnlock = !needsReload && !unlocked.signal.aborted;
         }
       } catch {

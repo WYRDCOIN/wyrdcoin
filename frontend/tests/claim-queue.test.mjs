@@ -78,9 +78,8 @@ function setup(t) {
     },
   });
   queue.setAccount(account);
-  queue.setEnabled(true);
   return {queue, state, get, async unlock() {
-    void queue.requestClaim();
+    void queue.acceptPending();
     await turn();
   }};
 }
@@ -96,14 +95,12 @@ test('one explicit unlock claims each source in order, even before confirmation'
   assert.equal(state.busy, false);
 });
 
-test('enabling automatic claiming alone does not unlock the wallet', async t => {
-  const {queue, state} = setup(t);
-  queue.setEnabled(false);
-  assert.equal(state.messages.length, 0);
-  queue.setEnabled(true);
+test('automatic claiming is always armed but only runs while the wallet is unlocked', async t => {
+  const {state} = setup(t);
   t.mock.timers.tick(60_000);
   await turn();
   assert.equal(state.messages.length, 0);
+  assert.equal(state.reads.length, 0);
   assert.equal(state.writes.length, 0);
 });
 
@@ -130,7 +127,7 @@ test('polling auto-claims with an active unlock and does not renew it', async t 
   assert.equal(state.workers[0].terminated, true);
 });
 
-for (const stop of ['stop', 'timeout', 'sign-out', 'account change', 'preference disabled']) {
+for (const stop of ['stop', 'timeout', 'sign-out', 'account change']) {
   test(`${stop} terminates claim work before publication`, async t => {
     const {state, get, queue, unlock} = setup(t);
     state.holdWork = true;
@@ -140,7 +137,6 @@ for (const stop of ['stop', 'timeout', 'sign-out', 'account change', 'preference
     if (stop === 'timeout') t.mock.timers.tick(walletUnlockMs);
     if (stop === 'sign-out') queue.reset();
     if (stop === 'account change') queue.setAccount('different-account');
-    if (stop === 'preference disabled') queue.setEnabled(false);
     await turn();
     assert.equal(state.workers.every(worker => worker.terminated), true);
     assert.equal(readWalletUnlock(account), undefined);
@@ -149,7 +145,7 @@ for (const stop of ['stop', 'timeout', 'sign-out', 'account change', 'preference
   });
 }
 
-test('reload restores the same unlock deadline without enabling automatic claims', async t => {
+test('reload restores the same unlock deadline and keeps automatic claiming armed', async t => {
   const {state, queue, unlock} = setup(t);
   state.available = 0;
   await unlock();
@@ -159,7 +155,6 @@ test('reload restores the same unlock deadline without enabling automatic claims
   assert.equal(state.workers[0].terminated, true);
   t.mock.timers.tick(walletUnlockMs - 45_000);
   queue.setAccount(account);
-  queue.setEnabled(false);
   await queue.restoreUnlock();
   assert.equal(state.messages[1].operation, 'restore-session');
   assert.equal(state.messages[1].passphrase, undefined);
@@ -168,10 +163,6 @@ test('reload restores the same unlock deadline without enabling automatic claims
   state.available = 1;
   t.mock.timers.tick(15_000);
   await turn();
-  assert.equal(state.index, 0);
-  queue.setEnabled(true);
-  t.mock.timers.tick(0);
-  await turn();
   assert.equal(state.index, 1);
   t.mock.timers.tick(deadline - Date.now());
   assert.equal(Date.now(), deadline);
@@ -179,13 +170,12 @@ test('reload restores the same unlock deadline without enabling automatic claims
   assert.equal(readWalletUnlock(account), undefined);
 });
 
-test('restoring an unlock checks for incoming transfers immediately when automatic claiming is on', async t => {
+test('restoring an unlock checks for incoming transfers immediately', async t => {
   const {state, queue, unlock} = setup(t);
   state.available = 0;
   await unlock();
   queue.reset(true);
   queue.setAccount(account);
-  queue.setEnabled(true);
   state.available = 1;
   await queue.restoreUnlock();
   t.mock.timers.tick(0);
@@ -218,9 +208,8 @@ test('an idle unlock timeout clears the saved unlock', async t => {
   assert.equal(state.locks.at(-1), true);
 });
 
-test('Accept and Accept all reuse an unlocked wallet without renewing its deadline', async t => {
+test('the accept action reuses an unlocked wallet without renewing its deadline', async t => {
   const {state, queue, unlock} = setup(t);
-  queue.setEnabled(false);
   state.available = 0;
   await unlock();
   const {deadline} = readWalletUnlock(account);
@@ -231,10 +220,7 @@ test('Accept and Accept all reuse an unlocked wallet without renewing its deadli
   assert.equal(queue.borrowForSend('another account'), undefined);
   assert.ok(queue.borrowForSend(account));
   state.available = 2;
-  const first = claimFixtures[0];
-  await queue.requestClaim({reference: first.block.link, amount: first.amount});
-  assert.equal(state.index, 1);
-  await queue.requestClaim();
+  await queue.acceptPending();
   assert.equal(state.index, 2);
   assert.equal(state.prompts.length, 1);
   assert.equal(state.reads.filter(path => path.endsWith('/enrollment')).length, 1);
@@ -242,8 +228,11 @@ test('Accept and Accept all reuse an unlocked wallet without renewing its deadli
     ['unlock-session', 'restore-session', 'session-claim', 'session-claim']);
   assert.equal(readWalletUnlock(account).deadline, deadline);
   t.mock.timers.tick(deadline - Date.now());
+  // The deadline lock aborts any in-flight poll; let its reconciliation
+  // finish so the queue is idle before the next explicit accept.
+  await turn();
   assert.equal(queue.borrowForSend(account), undefined);
-  await queue.requestClaim();
+  await queue.acceptPending();
   assert.equal(state.prompts.length, 2);
 });
 
@@ -275,19 +264,17 @@ test('an uncertain response locks and refreshes history without retrying', async
   assert.equal(state.writes.length, 2);
 });
 
-for (const action of ['one', 'all', 'cancel', 'stale', 'uncertain']) {
-  test(`claim from incoming list with automatic claiming off: ${action}`, async t => {
+for (const action of ['accept', 'cancel', 'stale', 'uncertain']) {
+  test(`unlock-to-accept pending funds: ${action}`, async t => {
     const {queue, state} = setup(t);
-    queue.setEnabled(false);
     state.cancelPrompt = action === 'cancel';
     state.uncertain = action === 'uncertain';
     state.stale = action === 'stale';
-    const first = claimFixtures[0];
-    await queue.requestClaim(action === 'one' ? {reference: first.block.link, amount: first.amount} : undefined);
+    await queue.acceptPending();
     assert.equal(state.prompts.length, 1);
-    assert.equal(state.prompts[0].action, action === 'one' ? 'Accept' : 'Accept all');
-    assert.equal(state.index, action === 'one' ? 1 : action === 'all' ? 2 : 0);
-    const succeeded = action === 'one' || action === 'all';
+    assert.equal(state.prompts[0].action, 'Accept funds');
+    assert.equal(state.index, action === 'accept' ? 2 : 0);
+    const succeeded = action === 'accept';
     assert.equal(state.locks.at(-1), !succeeded);
     assert.equal(Boolean(readWalletUnlock(account)), succeeded);
     assert.equal(state.busy, false);
@@ -302,7 +289,6 @@ for (const action of ['one', 'all', 'cancel', 'stale', 'uncertain']) {
 
 test('send funding stops when its target is reached even with more incoming funds', async t => {
   const {queue, state} = setup(t);
-  queue.setEnabled(false);
   const signal = new AbortController().signal;
   const unlock = await queue.unlockForSend(account, {}, 'local only', signal);
   const result = await queue.claimForSend(account, signal, 40n);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import {createIncomingView, readWalletFunds} from '../public/incoming.mjs';
 import {formatWyrd} from '../public/amount.mjs';
 
-function fixture(reviewClaim) {
+function fixture() {
   const element = () => ({
     textContent: '', children: [],
     append(...nodes) { this.children.push(...nodes); },
@@ -14,9 +14,9 @@ function fixture(reviewClaim) {
   const status = element();
   const list = {...element(), ownerDocument: {createElement: element}};
   const more = element();
-  const claimAll = element();
-  const view = createIncomingView({status, list, more, claimAll, reviewClaim});
-  return {status, list, more, claimAll, view};
+  const acceptButton = element();
+  const view = createIncomingView({status, list, more, acceptButton});
+  return {status, list, more, acceptButton, view};
 }
 
 test('reads exact server amounts and does not substitute zero for unknown incoming funds', () => {
@@ -72,29 +72,25 @@ test('confirmed zero incoming hides the list button without requesting details',
   assert.equal(more.hidden, false);
 });
 
-test('the incoming list enables Accept all and gives each row its own Accept action', async t => {
+test('the incoming list is display-only and enables the single accept action', async t => {
   const entry = {reference: 'A'.repeat(64), amount: '900719925474099312345'};
   t.mock.method(globalThis, 'fetch', async () => Response.json({account: 'owned', incoming: [entry], next: ''}));
-  let selected;
-  const {list, claimAll, view} = fixture(value => { selected = value; });
-  assert.equal(claimAll.disabled, true);
+  const {list, acceptButton, view} = fixture();
+  assert.equal(acceptButton.disabled, true);
   await view.refresh('owned', new AbortController().signal, true);
-  assert.equal(claimAll.disabled, false);
-  const button = list.children[0].children[1];
-  assert.equal(button.textContent, 'Accept');
-  assert.match(button['aria-label'], /^Accept /);
-  button.click();
-  assert.deepEqual(selected, entry);
+  assert.equal(acceptButton.disabled, false);
+  // Rows carry details only; accepting is one wallet-level action, not per row.
+  assert.equal(list.children[0].children.length, 1);
   view.reset();
-  assert.equal(claimAll.disabled, true);
+  assert.equal(acceptButton.disabled, true);
 });
 
 test('empty incoming transfers are not reported as a failed read', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({account: 'owned', incoming: [], next: ''}));
-  const {status, more, claimAll, view} = fixture();
+  const {status, more, acceptButton, view} = fixture();
   view.setAccount('owned');
   await view.loadMore();
   assert.equal(status.textContent, '');
-  assert.equal(claimAll.disabled, true);
+  assert.equal(acceptButton.disabled, true);
   assert.equal(more.hidden, true);
 });

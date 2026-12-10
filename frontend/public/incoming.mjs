@@ -25,7 +25,9 @@ export async function fetchIncomingPage(account, cursor, signal) {
   return data;
 }
 
-export function createIncomingView({status, list, more, claimAll, reviewClaim}) {
+// The incoming list is informational only. Accepting funds is a single
+// explicit unlock action owned by the claim queue, not a per-row operation.
+export function createIncomingView({status, list, more, acceptButton}) {
   let account, pending, cursor, seen;
 
   function reset() {
@@ -38,7 +40,7 @@ export function createIncomingView({status, list, more, claimAll, reviewClaim}) 
     status.textContent = '';
     more.hidden = true;
     more.disabled = false;
-    if (claimAll) claimAll.disabled = true;
+    if (acceptButton) acceptButton.disabled = true;
   }
 
   async function loadPage(refreshSignal, hasIncoming = true) {
@@ -62,19 +64,11 @@ export function createIncomingView({status, list, more, claimAll, reviewClaim}) 
           fields.append(term, detail);
         }
         row.append(fields);
-        if (reviewClaim) {
-          const button = list.ownerDocument.createElement('button');
-          button.type = 'button';
-          button.textContent = copy.claim;
-          button.setAttribute('aria-label', copy.claimButtonLabel(formatWyrd(amount), reference));
-          button.addEventListener('click', () => reviewClaim({reference, amount}, button));
-          row.append(button);
-        }
         list.append(row);
         seen.add(reference);
       }
       cursor = data.next;
-      if (claimAll) claimAll.disabled = !(seen.size || cursor);
+      if (acceptButton) acceptButton.disabled = !(seen.size || cursor);
       status.textContent = '';
       more.textContent = copy.loadMoreIncomingTransfers;
       more.hidden = !hasIncoming || !cursor;
