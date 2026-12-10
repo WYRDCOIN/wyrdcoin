@@ -1,15 +1,13 @@
 // Command discord runs the WYRDCOIN Discord bot.
 //
-// The bot is currently a skeleton: it connects to the Discord gateway,
-// registers slash commands, and dispatches interactions, but the wallet
-// features behind /balance and /send are not implemented yet. See
-// internal/wyrdcoin for the backend client interface the future
-// implementations will use.
+// The bot connects to the Discord gateway, registers slash commands, and
+// dispatches interactions. /balance queries the invoking user's public
+// ledger balance via the backend; /send is still a skeleton pending the
+// web-wallet confirmation flow (see docs/TASKS.md).
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -36,13 +34,13 @@ func run() error {
 
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	// TODO(features): replace the stub with an authenticated HTTP client
-	// once the balance and send features are implemented. The stub makes
-	// every wallet call fail with ErrNotImplemented so the commands can
-	// respond politely instead of crashing.
-	api := wyrdcoin.NewStubClient()
-	if api == nil {
-		return errors.New("wyrdcoin API client is unavailable")
+	// The HTTP client talks to the public balance endpoints; balances are
+	// public ledger data (docs/BALANCE_PRIVACY.md) so no bot secret is
+	// needed yet. The send flow's CreateSendIntent still reports
+	// ErrNotImplemented until that feature lands.
+	api, err := wyrdcoin.NewHTTPClient(cfg.APIBaseURL, nil)
+	if err != nil {
+		return fmt.Errorf("wyrdcoin API client: %w", err)
 	}
 
 	registry := bot.NewRegistry()

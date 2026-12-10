@@ -18,8 +18,8 @@ func TestStubClientReturnsNotImplemented(t *testing.T) {
 	if _, err := c.ResolveAccount(ctx, "user"); !errors.Is(err, ErrNotImplemented) {
 		t.Errorf("ResolveAccount err = %v, want ErrNotImplemented", err)
 	}
-	if _, err := c.GetBalance(ctx, "wyrd_addr"); !errors.Is(err, ErrNotImplemented) {
-		t.Errorf("GetBalance err = %v, want ErrNotImplemented", err)
+	if _, err := c.GetUserBalance(ctx, "user"); !errors.Is(err, ErrNotImplemented) {
+		t.Errorf("GetUserBalance err = %v, want ErrNotImplemented", err)
 	}
 	if _, err := c.CreateSendIntent(ctx, "user", SendRequest{Recipient: "x", Amount: "1"}); !errors.Is(err, ErrNotImplemented) {
 		t.Errorf("CreateSendIntent err = %v, want ErrNotImplemented", err)

@@ -6,7 +6,7 @@ This document records the public HTTP and JSON contract for the WYRDCOIN backend
 
 An **account** is a public WYRDCOIN address derived from a signing key. A wallet currently manages one account, but the API uses an `accounts` array to allow multiple accounts later. Send funds to an account address, not a user ID. Wallet responses do not expose private keys, seeds, node wallet IDs, or internal database IDs.
 
-Balances for any address are public ledger data, but this API never answers balance questions about accounts the signed-in user does not own; see [`docs/BALANCE_PRIVACY.md`](../../docs/BALANCE_PRIVACY.md) for the full privacy picture.
+Balances for any address are public ledger data. The authenticated wallet routes only answer balance questions about accounts the signed-in user owns; the only public balance surface is the Discord-ID-keyed lookup below. See [`docs/BALANCE_PRIVACY.md`](../../docs/BALANCE_PRIVACY.md) for the full privacy picture.
 
 ## Conventions
 
@@ -32,6 +32,20 @@ Start sign-in at `GET /api/auth/login`. On success, the callback sets an HttpOnl
 ```json
 {"account":"wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"}
 ```
+
+## User balance lookup
+
+`GET /api/users/{discordId}/balance` is public and unauthenticated. Balances are public ledger data (see [`docs/BALANCE_PRIVACY.md`](../../docs/BALANCE_PRIVACY.md)), so this endpoint exists for trusted service clients such as the Discord bot to answer balance queries for a Discord user without direct node access. It resolves the Discord ID to the user's registered account and returns that account's confirmed amounts.
+
+### Success — `200 OK`
+
+```json
+{"account":"wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo","balance":"1234567890000000000000000000000","incoming":"40","total":"12345678900000000000000000000040"}
+```
+
+All amounts are decimal strings in raw units, with the same meanings as the wallet overview: `balance` is the confirmed spendable amount, `incoming` is the confirmed unclaimed incoming amount, and `total` is their exact integer sum. No other user fields are returned, and responses are not cached.
+
+A Discord user ID that is not registered, or is registered but has no account assigned yet, returns `404 Not Found` with the usual error shape. Other methods return `405 Method Not Allowed`; unavailable dependencies return `503 Service Unavailable`. This endpoint is subject to the per-IP rate limit documented for `/api/`; callers should not poll it in a loop.
 
 `account` is the public WYRDCOIN address (`wyrd_...`), suitable as the destination for a send. Responses are not cached and expose no other user fields. A Discord user ID that is not registered, or is registered but has no account assigned yet, returns `404 Not Found` with the usual error shape. Other methods return `405 Method Not Allowed`; unavailable dependencies return `503 Service Unavailable`. This endpoint is subject to the per-IP rate limit documented for `/api/`.
 

@@ -1,6 +1,6 @@
 # WYRDCOIN - Weird Girl City Coin
 
-A fun, community-driven crypto coin project for a community of weird girls! WYRDCOIN uses a fork of the Nano node, not the Nano network. See the [network fork status and launch checklist](docs/NETWORK_FORK.md) and the [balance privacy notes](docs/BALANCE_PRIVACY.md) (balances are public ledger data, though no public service currently exposes them).
+A fun, community-driven crypto coin project for a community of weird girls! WYRDCOIN uses a fork of the Nano node, not the Nano network. See the [network fork status and launch checklist](docs/NETWORK_FORK.md) and the [balance privacy notes](docs/BALANCE_PRIVACY.md) (balances are public ledger data; the only public balance surface is the Discord-ID-keyed backend lookup used by the Discord bot).
 
 ## Overview
 

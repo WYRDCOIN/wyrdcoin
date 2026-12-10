@@ -28,10 +28,11 @@ So the accurate statement is: **given an address, the balance is public knowledg
 anyone with access to a node on the network.** There is no way to make a single
 address's balance private within this ledger.
 
-## 2. Current deployments: no public RPC, no public balance endpoint
+## 2. Current deployments: no public RPC, one public balance lookup
 
-Today, an outside party on the internet cannot obtain a balance over any WYRDCOIN
-service:
+An outside party on the internet cannot obtain a balance over any WYRDCOIN
+service except the single Discord-ID-keyed backend lookup added for the Discord
+bot:
 
 - **Node RPC is loopback-only.** The node's RPC bind address defaults to the IPv6
   loopback (`node_rpc_config` / `nano/lib/rpcconfig.cpp`), and no deployment
@@ -42,12 +43,15 @@ service:
   must never be exposed publicly.
 - **NGINX only proxies the backend** (`deploy/nginx.conf`); it does not expose the
   node.
-- **The backend API has no public balance lookup.** All wallet routes
-  (`GET /api/wallet`, history, incoming, transfer prepare/submit, claims, `/ws`)
-  require the session cookie and are scoped to the signed-in user's own accounts
-  (`backend/internal/api/routes.go`). The only unauthenticated data endpoint is
-  `GET /api/users/{discordId}/account`, which maps a Discord user ID to the public
-  account address — it returns **no balance** (see `backend/docs/api.md`).
+- **The backend API's only public balance lookup is keyed by Discord ID.** All
+  wallet routes (`GET /api/wallet`, history, incoming, transfer prepare/submit,
+  claims, `/ws`) require the session cookie and are scoped to the signed-in user's
+  own accounts (`backend/internal/api/routes.go`). The unauthenticated data
+  endpoints are `GET /api/users/{discordId}/account`, which maps a Discord user ID
+  to the public account address, and `GET /api/users/{discordId}/balance`, which
+  additionally returns that account's confirmed raw-unit amounts for the Discord
+  bot (see `backend/docs/api.md`). There is still no endpoint that answers balance
+  questions about an arbitrary account address.
 
 ## 3. Caveats
 
@@ -61,13 +65,14 @@ service:
   set — or if anyone exposes node RPC or a balance endpoint — balances become
   globally queryable. Treat every deployed balance as public the moment the
   network is not strictly loopback/private.
-- **Implication for the Discord bot** (next task in `docs/TASKS.md`): balances are
-  public ledger data, so a shared-secret bot authentication is *not* required for
-  privacy reasons and that step can be skipped per the task list's own rule. Note,
-  however, that the backend currently exposes **no** endpoint for querying an
-  arbitrary account's balance, so the bot's balance feature will still need a new
-  route (public, or bot-authenticated for abuse control/rate limiting) or direct
-  node access. That is a decision for the bot task, not a privacy requirement.
+- **Implication for the Discord bot** (implemented): balances are public ledger
+  data, so a shared-secret bot authentication is *not* required for privacy
+  reasons and that step was skipped per the task list's own rule. The bot's
+  balance feature uses the public `GET /api/users/{discordId}/balance` route;
+  abuse is handled by the existing per-IP `/api/` rate limit in NGINX and the
+  fact that the route only answers for registered Discord IDs, not arbitrary
+  addresses. A bot-authenticated route can be introduced later if abuse control
+  tightens, but no privacy requirement forces it.
 
 ## Where this is enforced in code
 
@@ -76,4 +81,4 @@ service:
 | Ledger | Balances/history derivable for any address; no privacy features | `node/nano-node` (Nano fork); backend RPC usage in `backend/internal/blockchain/accounts.go` |
 | Node RPC bind | Loopback-only by default; explicit in staging/beta | `node/nano-node/nano/lib/rpcconfig.cpp`, `deploy/compose.staging.yaml`, `deploy/compose.beta.yaml`, `scripts/cmd/dev` |
 | Backend API | Session-only, own-account-only wallet routes; no arbitrary balance lookup | `backend/internal/api/routes.go`, `backend/handlers/wallet_handler.go` |
-| Public lookup | Discord ID → address only, no balance | `backend/handlers/user_handler.go`, `backend/docs/api.md` |
+| Public lookup | Discord ID → address and confirmed balance | `backend/handlers/user_handler.go`, `backend/docs/api.md` |

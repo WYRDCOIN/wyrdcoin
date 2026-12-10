@@ -425,3 +425,49 @@ func TestUserAccountRouteUnavailableWithoutUserStore(t *testing.T) {
 		t.Errorf("status = %d, want 503", recorder.Code)
 	}
 }
+
+func TestUserBalanceRouteIsPublic(t *testing.T) {
+	mux := SetupRoutesWithWallet(nil, handlers.NewWalletHandler(routeWalletOperations{}), auth.NewMemorySessionStore(), routeAccountUsers{})
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/users/discord-123/balance", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
+	}
+	var got map[string]string
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"account": "wyrd_public", "balance": "5", "incoming": "0", "total": "5"}
+	if len(got) != len(want) {
+		t.Fatalf("response keys = %v, want %v", got, want)
+	}
+	for key, value := range want {
+		if got[key] != value {
+			t.Errorf("response[%q] = %q, want %q", key, got[key], value)
+		}
+	}
+
+	wrongMethod := httptest.NewRecorder()
+	mux.ServeHTTP(wrongMethod, httptest.NewRequest(http.MethodPost, "/users/discord-123/balance", nil))
+	if wrongMethod.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST status = %d, want 405", wrongMethod.Code)
+	}
+}
+
+func TestUserBalanceRouteRequiresWalletHandler(t *testing.T) {
+	mux := SetupRoutesWithWallet(nil, nil, auth.NewMemorySessionStore(), routeAccountUsers{})
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/users/discord-123/balance", nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", recorder.Code)
+	}
+}
+
+func TestUserBalanceRouteUnavailableWithoutUserStore(t *testing.T) {
+	mux := SetupRoutesWithWallet(nil, handlers.NewWalletHandler(routeWalletOperations{}), auth.NewMemorySessionStore())
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/users/discord-123/balance", nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", recorder.Code)
+	}
+}

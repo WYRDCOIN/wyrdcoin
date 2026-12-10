@@ -159,17 +159,19 @@ func TestHandleInteractionCommandError(t *testing.T) {
 	}
 }
 
-func TestBalanceCommandPlaceholder(t *testing.T) {
+func TestBalanceCommandStubClientError(t *testing.T) {
 	cmd := NewBalanceCommand(wyrdcoin.NewStubClient(), slog.New(slog.NewTextHandler(discard{}, nil)))
 	if cmd.Name() != "balance" || cmd.Description() == "" {
 		t.Fatalf("balance command metadata wrong: %q / %q", cmd.Name(), cmd.Description())
 	}
+	// The stub client fails every call, so the command must surface the
+	// error and let the dispatcher reply with a generic failure message.
 	res, err := cmd.Execute(context.Background(), Invocation{UserID: "u"})
-	if err != nil {
-		t.Fatalf("Execute: %v", err)
+	if err == nil {
+		t.Fatal("Execute with the stub client should return an error")
 	}
-	if res.Content == "" {
-		t.Fatal("placeholder command should reply with content")
+	if res.Content != "" {
+		t.Fatalf("reply = %q, want no content on error", res.Content)
 	}
 }
 

@@ -1,7 +1,7 @@
 // Package wyrdcoin defines the interface the Discord bot uses to talk to
-// the WYRDCOIN backend. Concrete HTTP implementations are intentionally not
-// implemented yet; NewStubClient returns a client whose methods all fail
-// with ErrNotImplemented.
+// the WYRDCOIN backend. HTTPClient is the production implementation;
+// NewStubClient returns a client whose methods all fail with
+// ErrNotImplemented for tests and skeleton use.
 package wyrdcoin
 
 import (
@@ -13,19 +13,29 @@ import (
 // features are implemented.
 var ErrNotImplemented = errors.New("wyrdcoin API integration is not implemented yet")
 
+// ErrUserNotFound is returned when the Discord user is not registered or
+// has no WYRDCOIN account assigned yet.
+var ErrUserNotFound = errors.New("wyrdcoin user or account not found")
+
 // Account is a WYRDCOIN account the bot can act on for a Discord user.
 type Account struct {
 	// ID is the public account address (wyrd_...).
 	ID string
 }
 
-// Balance holds raw-unit amounts as decimal strings, matching the backend
-// API's convention of never exposing amounts as floating point numbers.
-// See backend/docs/api.md.
-type Balance struct {
-	Balance  string // confirmed spendable amount
-	Incoming string // confirmed unclaimed incoming amount
-	Total    string // balance + incoming
+// UserBalance holds the confirmed amounts of a registered Discord user's
+// account in raw units as decimal strings, matching the backend API's
+// convention of never exposing amounts as floating point numbers. See
+// backend/docs/api.md.
+type UserBalance struct {
+	// AccountID is the public account address (wyrd_...).
+	AccountID string
+	// Balance is the confirmed spendable amount.
+	Balance string
+	// Incoming is the confirmed unclaimed incoming amount.
+	Incoming string
+	// Total is balance + incoming.
+	Total string
 }
 
 // SendRequest describes a send the user asked the bot to start.
@@ -52,17 +62,20 @@ type SendIntent struct {
 // Client is the backend surface the bot needs. Implementations must be
 // safe for concurrent use.
 //
-// Trusted queries: balances are not exposed by the backend's public API for
-// accounts the caller does not own, so production implementations must
-// authenticate the bot with the shared secret from
-// config.Config.BotSharedSecret (recommended header: X-Wyrd-Bot-Auth).
+// Balances are public ledger data (see docs/BALANCE_PRIVACY.md), so the
+// balance endpoints need no bot authentication. The upcoming send flow may
+// use the shared secret from config.Config.BotSharedSecret for trusted
+// queries.
 type Client interface {
 	// ResolveAccount maps a Discord user ID to their registered WYRDCOIN
-	// account. Returns an error if the user has not registered a wallet.
+	// account. Returns ErrUserNotFound if the user has not registered a
+	// wallet.
 	ResolveAccount(ctx context.Context, discordUserID string) (Account, error)
 
-	// GetBalance returns the current balance of an account.
-	GetBalance(ctx context.Context, accountID string) (Balance, error)
+	// GetUserBalance returns the current confirmed balance of the
+	// invoking Discord user's account. Returns ErrUserNotFound if the
+	// user has not registered a wallet.
+	GetUserBalance(ctx context.Context, discordUserID string) (UserBalance, error)
 
 	// CreateSendIntent prepares a send on the user's behalf and returns a
 	// confirmation link for the web wallet. The transaction is only
@@ -83,9 +96,9 @@ func (*StubClient) ResolveAccount(context.Context, string) (Account, error) {
 	return Account{}, ErrNotImplemented
 }
 
-// GetBalance always returns ErrNotImplemented.
-func (*StubClient) GetBalance(context.Context, string) (Balance, error) {
-	return Balance{}, ErrNotImplemented
+// GetUserBalance always returns ErrNotImplemented.
+func (*StubClient) GetUserBalance(context.Context, string) (UserBalance, error) {
+	return UserBalance{}, ErrNotImplemented
 }
 
 // CreateSendIntent always returns ErrNotImplemented.
