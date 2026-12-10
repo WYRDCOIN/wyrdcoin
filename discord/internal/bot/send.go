@@ -15,7 +15,7 @@ import (
 // Recipient recognition patterns.
 //
 // The recipient option accepts either a WYRDCOIN account address or a
-// Discord user reference (a mention or a raw snowflake ID). Human-readable
+// Discord user mention. Human-readable
 // Discord usernames are not resolvable by the bot: the backend only exposes
 // account lookup by Discord user ID, so a @handle cannot be mapped to an
 // account without a username directory the backend does not have.
@@ -29,8 +29,6 @@ var (
 	// userMentionPattern matches <@id> and the legacy <@!id> nickname
 	// mention forms.
 	userMentionPattern = regexp.MustCompile(`^<@!?(\d{17,20})>$`)
-	// snowflakePattern matches a raw Discord user (snowflake) ID.
-	snowflakePattern = regexp.MustCompile(`^\d{17,20}$`)
 	// wyrdAmountPattern mirrors the web wallet's send-link amount format:
 	// a non-negative decimal WYRD amount with up to 30 fractional digits.
 	wyrdAmountPattern = regexp.MustCompile(`^(\d+)(?:\.(\d*))?$`)
@@ -73,9 +71,9 @@ func (*SendCommand) Description() string {
 
 // usageMessage is the reply for missing or malformed command input.
 const usageMessage = "Usage: `/send <recipient> <amount>`\n" +
-	"• **recipient**: a `wyrd_...` account address, or mention the user (`@name`)\n" +
-	"• **amount**: a positive WYRD amount, up to 30 decimal places (for example `1.5`)\n" +
-	"Example: `/send <@123456789012345678> 1.5`"
+	"• **recipient**: a `wyrd_...` account address, or select/mention the Discord user\n" +
+	"• **amount**: a positive WYRD amount (for example `1.5`)\n" +
+	"Example: `/send @someone 1.5`"
 
 // Execute handles one invocation by resolving the recipient, validating
 // the amount, and replying ephemerally with a web wallet confirmation link.
@@ -144,9 +142,7 @@ func (c *SendCommand) Execute(ctx context.Context, inv Invocation) (Response, er
 	}
 
 	content := fmt.Sprintf("🔗 **Open your wallet to confirm this send:**\n%s\n\n"+
-		"Sending **%s WYRD** to `%s`\n\n"+
-		"Nothing has been sent yet: open the link, review the recipient and amount, and confirm in the web wallet. "+
-		"The bot never signs or holds your keys — the wallet confirmation is what actually sends the funds.",
+		"Sending **%s WYRD** to `%s`"+
 		link, amount, account)
 	return Response{Content: content, Ephemeral: true}, nil
 }
@@ -165,13 +161,6 @@ func (c *SendCommand) resolveRecipient(ctx context.Context, recipient string) (s
 	}
 	if id := userMentionSubmatch(recipient); id != "" {
 		account, err := c.client.ResolveAccount(ctx, id)
-		if err != nil {
-			return "", err
-		}
-		return account.ID, nil
-	}
-	if snowflakePattern.MatchString(recipient) {
-		account, err := c.client.ResolveAccount(ctx, recipient)
 		if err != nil {
 			return "", err
 		}

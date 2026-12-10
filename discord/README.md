@@ -12,11 +12,11 @@ Capabilities (see `docs/TASKS.md`):
    required; abuse is bounded by the backend's per-IP `/api/` rate limit.
 2. `/send <recipient> <amount>` — start a send to another user by handing
    the user a web wallet confirmation link. The recipient may be a `wyrd_...`
-   account address or a Discord user (mention `@name` or user ID); mentions
-   and IDs are resolved to account addresses through the backend's public
-   `GET /users/{discordId}/account` lookup. Human-readable Discord
-   usernames are not supported: the backend has no username directory, so
-   the bot asks for a mention or an account address instead. The bot only
+   account address or a Discord user mention. Mentions are resolved to
+   account addresses through the backend's public
+   `GET /users/{discordId}/account` lookup. Raw user IDs and human-readable
+   Discord usernames are not accepted; the backend has no username directory,
+   so the bot asks for a mention or an account address instead. The bot only
    builds the send link (`/?to=<account>&amount=<WYRD>`, the frontend's
    send-link contract) and replies ephemerally; the user must still confirm
    the recipient and amount in the web wallet, which is the authoritative

@@ -95,21 +95,20 @@ func TestSendCommandMentionRecipientResolvesViaBackend(t *testing.T) {
 	}
 }
 
-func TestSendCommandSnowflakeRecipientResolvesViaBackend(t *testing.T) {
+func TestSendCommandRejectsRawSnowflakeRecipient(t *testing.T) {
 	client := &fakeSendClient{accounts: map[string]wyrdcoin.Account{
 		"123456789012345678": {ID: sendTestAccount},
 	}}
 	res, err := sendCommand(client, "http://localhost:8000/").Execute(context.Background(),
-		sendInvocation(Option{Name: "recipient", Value: "123456789012345678"}, Option{Name: "amount", Value: "0.000000000000000000000000000001"}))
+		sendInvocation(Option{Name: "recipient", Value: "123456789012345678"}, Option{Name: "amount", Value: "1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(client.calls) == 0 || client.calls[0] != "123456789012345678" {
-		t.Fatalf("ResolveAccount calls = %v, want the snowflake ID resolved first", client.calls)
+	if len(client.calls) != 0 {
+		t.Errorf("raw snowflake ID should not be resolved; use a mention instead, got calls %v", client.calls)
 	}
-	_, query := parseReplyLink(t, res.Content)
-	if query.Get("amount") != "0.000000000000000000000000000001" {
-		t.Errorf("link amount = %q, want the 30-decimal amount preserved", query.Get("amount"))
+	if !res.Ephemeral || !strings.Contains(res.Content, "Mention the user") {
+		t.Errorf("reply = %+v, want an ephemeral prompt to use a mention", res)
 	}
 }
 
