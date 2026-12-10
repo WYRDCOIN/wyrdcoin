@@ -6,6 +6,8 @@ This document records the public HTTP and JSON contract for the WYRDCOIN backend
 
 An **account** is a public WYRDCOIN address derived from a signing key. A wallet currently manages one account, but the API uses an `accounts` array to allow multiple accounts later. Send funds to an account address, not a user ID. Wallet responses do not expose private keys, seeds, node wallet IDs, or internal database IDs.
 
+Balances for any address are public ledger data, but this API never answers balance questions about accounts the signed-in user does not own; see [`docs/BALANCE_PRIVACY.md`](../../docs/BALANCE_PRIVACY.md) for the full privacy picture.
+
 ## Conventions
 
 - Endpoint paths below are relative to the public `/api` prefix. For example, the wallet overview is `GET /api/wallet` through NGINX. The private Go listener receives `GET /wallet`.

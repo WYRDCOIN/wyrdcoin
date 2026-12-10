@@ -1,4 +1,3 @@
-- investigate if balances given an address are public knowledge and record that info in docs
 - create a skelition for the discord bot in go. Do not yet implement features but it will have to support:
   1. query the current user's balance
   2. send to a user
