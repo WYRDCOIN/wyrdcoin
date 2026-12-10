@@ -329,3 +329,56 @@ func TestNewApplicationRejectsInvalidLogLevel(t *testing.T) {
 		t.Fatal("NewApplication() = nil error, want configuration error")
 	}
 }
+
+// TestPublicUserAccountLookup verifies the unauthenticated endpoint that maps
+// a Discord user ID to the user's public account address.
+func TestPublicUserAccountLookup(t *testing.T) {
+	setTestEnv(t)
+	app, err := NewApplication()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { closeApplication(app) })
+
+	const account = "wyrd_3is3ai76y7oiurtmsmrhkdj1994dumsqa4my4w6j3gkhy1mbhdri6s8haiaa"
+	user := models.User{DiscordID: "public-lookup-user", NanoAccount: account}
+	if err := app.db.Users().CreateUser(t.Context(), &user); err != nil {
+		t.Fatal(err)
+	}
+
+	get := func(discordID string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		app.router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/users/"+discordID+"/account", nil))
+		return w
+	}
+
+	w := get("public-lookup-user")
+	if w.Code != http.StatusOK {
+		t.Fatalf("known user status = %d, want 200; body = %s", w.Code, w.Body.String())
+	}
+	var got map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["account"] != account {
+		t.Errorf("response = %v, want only account %s", got, account)
+	}
+
+	if w := get("unknown-user"); w.Code != http.StatusNotFound {
+		t.Errorf("unknown user status = %d, want 404; body = %s", w.Code, w.Body.String())
+	}
+
+	noAccount := models.User{DiscordID: "no-account-user"}
+	if err := app.db.Users().CreateUser(t.Context(), &noAccount); err != nil {
+		t.Fatal(err)
+	}
+	if w := get("no-account-user"); w.Code != http.StatusNotFound {
+		t.Errorf("user without account status = %d, want 404; body = %s", w.Code, w.Body.String())
+	}
+
+	w = httptest.NewRecorder()
+	app.router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/users/public-lookup-user/account", nil))
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST status = %d, want 405", w.Code)
+	}
+}

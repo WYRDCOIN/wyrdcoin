@@ -21,6 +21,18 @@ An **account** is a public WYRDCOIN address derived from a signing key. A wallet
 
 Start sign-in at `GET /api/auth/login`. On success, the callback sets an HttpOnly session cookie and returns `303 See Other` to `/` if the request explicitly prefers `text/html`. API clients that prefer `application/json`, or send no specific preference, continue to receive `200 OK` with a JSON profile and expiry. `POST /api/auth/logout` invalidates the session and returns `204 No Content`.
 
+## User account lookup
+
+`GET /api/users/{discordId}/account` is public and unauthenticated. It returns the public account address for a Discord user ID so external clients (for example, the Discord bot) can resolve a send destination.
+
+### Success — `200 OK`
+
+```json
+{"account":"wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo"}
+```
+
+`account` is the public WYRDCOIN address (`wyrd_...`), suitable as the destination for a send. Responses are not cached and expose no other user fields. A Discord user ID that is not registered, or is registered but has no account assigned yet, returns `404 Not Found` with the usual error shape. Other methods return `405 Method Not Allowed`; unavailable dependencies return `503 Service Unavailable`. This endpoint is subject to the per-IP rate limit documented for `/api/`.
+
 ## Wallet enrollment
 
 These routes require the user's session cookie and are not cacheable. The two POST routes also use the same-origin protection applied to other cookie-authenticated writes.

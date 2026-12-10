@@ -175,6 +175,12 @@ func SetupRoutesWithLiveUpdates(authHandler *handlers.AuthHandler, walletHandler
 		protected = middleware.RequireAuthWithCookie(sessions, sessionCookieName, protected)
 		protected.ServeHTTP(w, r)
 	}
+	var userAccount http.HandlerFunc
+	if userStore != nil {
+		userAccount = handlers.NewUserHandler(userStore).AccountAddress
+	}
+	register("/users/{discordId}/account", userAccount, http.MethodGet)
+
 	mux.HandleFunc("/wallet/{accountId}/transfer/prepare", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)

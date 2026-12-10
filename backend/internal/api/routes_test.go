@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -67,6 +69,20 @@ func (routeTransferOperations) SubmitPreparedTransfer(_ context.Context, userID 
 func (routeUserResolver) CreateUserFromDiscord(_ context.Context, discordUser models.DiscordUser) (models.User, error) {
 	return models.User{ID: 1, DiscordID: discordUser.DiscordID}, nil
 }
+
+type routeAccountUsers struct{}
+
+func (routeAccountUsers) GetUserByID(context.Context, int64) (models.User, error) {
+	return models.User{}, nil
+}
+func (routeAccountUsers) GetUserByDiscordID(_ context.Context, discordID string) (models.User, error) {
+	if discordID != "discord-123" {
+		return models.User{}, sql.ErrNoRows
+	}
+	return models.User{ID: 9, DiscordID: discordID, NanoAccount: "wyrd_public"}, nil
+}
+func (routeAccountUsers) CreateUser(context.Context, *models.User) error { return nil }
+func (routeAccountUsers) UpdateUser(context.Context, *models.User) error { return nil }
 
 func (routeAuthService) AuthorizationURL(state string) (string, error) {
 	return "https://discord.example/authorize?state=" + state, nil
@@ -376,5 +392,36 @@ func TestLiveUpdatesRouteUnavailableWithoutHandler(t *testing.T) {
 	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/ws", nil))
 	if recorder.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", recorder.Code)
+	}
+}
+
+func TestUserAccountRouteIsPublic(t *testing.T) {
+	mux := SetupRoutesWithWallet(nil, nil, auth.NewMemorySessionStore(), routeAccountUsers{})
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/users/discord-123/account", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
+	}
+	var got map[string]string
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["account"] != "wyrd_public" {
+		t.Errorf("response = %v, want only account wyrd_public", got)
+	}
+
+	wrongMethod := httptest.NewRecorder()
+	mux.ServeHTTP(wrongMethod, httptest.NewRequest(http.MethodPost, "/users/discord-123/account", nil))
+	if wrongMethod.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST status = %d, want 405", wrongMethod.Code)
+	}
+}
+
+func TestUserAccountRouteUnavailableWithoutUserStore(t *testing.T) {
+	mux := SetupRoutesWithWallet(nil, nil, auth.NewMemorySessionStore())
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/users/discord-123/account", nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", recorder.Code)
 	}
 }
