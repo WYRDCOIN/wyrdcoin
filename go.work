@@ -2,5 +2,6 @@ go 1.25.11
 
 use (
 	./backend
+	./discord
 	./scripts
 )
