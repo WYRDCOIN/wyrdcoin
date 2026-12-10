@@ -1,3 +1,2 @@
-- investigate and fix why transaction history is not showing
 - add a section to docs/SEND_REJECTION_INVESTIGATION.md on ux implications. specifically if it makes sense to allow the user to reject transactions and if the current manual accept process is busywork or not.
 - turn /run-tasks into a global configuration for pi reading from a TASKS.md in the current folder by default.

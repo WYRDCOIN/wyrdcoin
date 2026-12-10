@@ -36,10 +36,13 @@ const lockButton = document.querySelector('#claim-queue-stop');
 const sendSection = document.querySelector('#wallet-send');
 const incomingList = document.querySelector('#incoming-entries');
 const liveStatus = document.querySelector('#live-status');
-const pendingView = createPendingView({
-  section: document.querySelector('#wallet-pending'),
-  list: document.querySelector('#pending-entries'),
-});
+// The pending section only exists on the wallet dashboard; other pages (for
+// example transaction history) must load without it.
+const pendingSection = document.querySelector('#wallet-pending');
+const pendingList = document.querySelector('#pending-entries');
+const pendingView = pendingSection && pendingList
+  ? createPendingView({section: pendingSection, list: pendingList})
+  : null;
 let walletOperation;
 let liveUpdates;
 let liveIncoming;
@@ -108,7 +111,7 @@ function clearWallet(preserveUnlock = false) {
   liveUpdates?.stop();
   historyView?.reset();
   incomingView?.reset();
-  pendingView.reset();
+  pendingView?.reset();
   claimQueue?.reset(preserveUnlock);
   preferences?.reset();
   sendView?.reset();
@@ -170,7 +173,7 @@ function startLiveUpdates() {
   liveUpdates?.stop();
   liveUpdates = createLiveUpdates({
     onMessage(update) {
-      if (update.type === 'pending' || update.type === 'snapshot') pendingView.setPending(update.pending);
+      if (update.type === 'pending' || update.type === 'snapshot') pendingView?.setPending(update.pending);
       if (update.type === 'balance' || update.type === 'snapshot') applyLiveBalance(update.balance);
     },
     onStatus(state) {
