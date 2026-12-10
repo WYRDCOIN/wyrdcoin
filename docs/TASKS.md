@@ -1,1 +1,3 @@
-- turn /run-tasks into a global configuration for pi reading from a TASKS.md in the current folder by default.
+# Tasks
+
+Add new tasks as bullet points; `/run-tasks` works through them in order.
