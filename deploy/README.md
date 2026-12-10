@@ -1,6 +1,6 @@
 # Private WYRDCOIN staging on the NAS
 
-This deploys a **dev ledger with public fixture keys** in two long-running containers: one node and one wallet container with the frontend (NGINX) and backend (Go) supervised together. Use disposable wallets and no real funds. The wallet is reachable via an SSH tunnel, not a public listener. The three host listeners are loopback-only (wallet `18080`, backend `18081`, RPC `24500`); node peering and UPnP are disabled. Do not proxy or forward the RPC port. See [the network launch checklist](../docs/NETWORK_FORK.md) for public launch prerequisites.
+This deploys a **dev ledger with public fixture keys** in two long-running containers: one node and one wallet container with the frontend (NGINX) and backend (Go) supervised together. Use disposable wallets and no real funds. The same images can run the **beta** network locally instead; see [Local beta network](#local-beta-network). The wallet is reachable via an SSH tunnel, not a public listener. The three host listeners are loopback-only (wallet `18080`, backend `18081`, RPC `24500`); node peering and UPnP are disabled. Do not proxy or forward the RPC port. See [the network launch checklist](../docs/NETWORK_FORK.md) for public launch prerequisites.
 
 ## Build and upload
 
@@ -80,6 +80,75 @@ The genesis private key is a public fixture of the dev network, but still handle
    The command shows the RPC endpoint, network identity, genesis balance, recipient, and amount, then requires you to type `send` before anything is submitted (skip with `--yes` only in trusted automation). On success it prints the accepted block hash.
 
 Limitations: one send per invocation, no batching or max-amount convenience, and the balance check reflects the node's state at confirmation time. The bundled local dev stack and the staging deployment share the same dev network identity, so the endpoint and the confirmation prompt are the guard against sending to the wrong place — always check the RPC endpoint and amount the prompt shows.
+
+## Local beta network
+
+The same two images run a **beta** network locally: the network is selected at
+runtime, so `deploy/compose.beta.yaml` reuses the `wyrdcoin/staging-node` and
+`wyrdcoin/staging-wallet` images and only changes the node command line
+(`--network beta`, voting enabled) and the RPC port (beta default 55000).
+Beta is a disposable test network with a fixed 100,000,000 WYRD supply in its
+genesis account; use it for end-to-end checks, never real funds. The wallet
+keeps the staging listeners (wallet 18080, backend 18081, RPC 55000, all
+loopback-only), so stop any local staging stack before starting this one; the
+two cannot share ports.
+
+Build the images on the host with either Docker or rootless Podman (verified
+with rootless Podman 6.x and podman-compose). From a checkout with the node
+built (`node/nano-node/nano_node`), assemble the build context and build both
+targets:
+
+```sh
+ctx=/tmp/wyrdcoin-ctx
+mkdir -p "$ctx/bin" "$ctx/frontend"
+install -m 0755 node/nano-node/nano_node "$ctx/bin/"
+(cd backend && go build -trimpath -o "$ctx/bin/wyrdcoin-backend" .)
+(cd scripts && go build -trimpath -o "$ctx/bin/wallet-entrypoint" ./cmd/wallet-entrypoint)
+cp -r frontend/public "$ctx/frontend/public"
+cp deploy/supervisord.conf "$ctx/"
+sed -e 's|build/nginx/|/tmp/wyrdcoin-nginx-|g' \
+    -e 's|127.0.0.1:8000|127.0.0.1:18080|' \
+    -e 's|127.0.0.1:8080|127.0.0.1:18081|' \
+    deploy/nginx.conf > "$ctx/nginx-staging.conf"
+podman build --target node -t wyrdcoin/staging-node:beta-local -f deploy/staging.Dockerfile "$ctx"
+podman build --target wallet -t wyrdcoin/staging-wallet:beta-local -f deploy/staging.Dockerfile "$ctx"
+```
+
+Start the stack and check it:
+
+```sh
+cd deploy
+WYRDCOIN_RELEASE=beta-local podman-compose -p wyrdcoin-beta -f compose.beta.yaml up -d
+curl -fsS http://127.0.0.1:18080/api/health   # {"status":"ok","database":"ok","node":"ok"}
+curl -s -d '{"action":"version"}' http://127.0.0.1:55000
+```
+
+The `version` response must report `"network": "beta"` and the beta genesis
+hash `5812D4BE635A93787B5EFCF02076B7F838A2FE52E803208AE212A1D0CE3545FF`.
+
+Load the beta genesis key once per ledger volume so the node votes and
+confirms its own blocks (the key lives in `genesis_beta_keypair.json`, mode
+600, never committed):
+
+```sh
+go run ./scripts/cmd/generate-genesis load-key --network beta \
+  --rpc-url http://127.0.0.1:55000
+```
+
+The bundled send tools (`dev-send`, `staging-send`) refuse non-dev networks,
+so beta transactions must be submitted over the node RPC directly (the node
+signs and mines with `block_create` once the genesis key is loaded). Verify a
+send with `block_info` (`"confirmed": "true"`); funds sent to an account that
+has not sent a block yet appear as a confirmed `receivable` in
+`account_balance`, which is how the backend wallet reads them.
+
+Ledger and wallet data live in the `wyrdcoin-beta` project's `beta_ledger` and
+`beta_wallet` volumes and survive `podman-compose restart`. Stop with
+`down` (never `down -v` unless you intend to discard the ledger):
+
+```sh
+WYRDCOIN_RELEASE=beta-local podman-compose -p wyrdcoin-beta -f compose.beta.yaml down
+```
 
 ## Roll back
 

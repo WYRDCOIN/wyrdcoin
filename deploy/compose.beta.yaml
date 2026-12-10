@@ -1,0 +1,67 @@
+# Local beta network on a Linux host with rootless Podman (or Docker). The
+# beta stack reuses the images built by scripts/cmd/build-staging: the network
+# is selected at runtime, so the same node and wallet images serve both the
+# dev staging and the beta stack. No real funds: beta is a disposable test
+# network with a fixed supply in its genesis account. Listeners are
+# loopback-only (wallet 18080, backend 18081, RPC 55000); node peering,
+# UPnP, and the bootstrap listener are disabled for a single-node test.
+#
+# After starting the stack, load the beta genesis key so the node votes and
+# confirms its own blocks (see deploy/README.md):
+#   go run ./scripts/cmd/generate-genesis load-key --network beta \
+#     --rpc-url http://127.0.0.1:55000
+services:
+  node:
+    image: wyrdcoin/staging-node:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    command:
+      - --network
+      - beta
+      - --daemon
+      - --data_path
+      - /var/lib/wyrdcoin-node/data
+      - --enable_voting
+      - --config
+      - rpc.enable=true
+      - --config
+      - node.peering_port=0
+      - --config
+      - node.enable_upnp=false
+      - --config
+      - node.work_threads=1
+      - --config
+      - node.io_threads=2
+      - --rpcconfig
+      - 'address="::ffff:127.0.0.1"'
+      - --rpcconfig
+      - port=55000
+      - --rpcconfig
+      - enable_control=true
+      - --disable_reachout
+      - --disable_reachout_preconfigured
+      - --disable_tcp_realtime
+      - --disable_bootstrap_listener
+    volumes:
+      - beta_ledger:/var/lib/wyrdcoin-node
+  wallet:
+    image: wyrdcoin/staging-wallet:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    depends_on: [node]
+    environment:
+      APP_ENV: beta
+      SERVER_HOST: 127.0.0.1
+      SERVER_PORT: '18081'
+      DATABASE_DSN: /var/lib/wyrdcoin-wallet/data/wallet.db
+      NANO_RPC_URL: http://127.0.0.1:55000
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI:-http://localhost:18080/api/auth/callback}
+    volumes:
+      - beta_wallet:/var/lib/wyrdcoin-wallet
+volumes:
+  beta_ledger:
+  beta_wallet:
