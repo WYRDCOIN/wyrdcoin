@@ -194,6 +194,30 @@ test('restoring an unlock checks for incoming transfers immediately when automat
   assert.equal(state.prompts.length, 1);
 });
 
+test('the Lock button clears a saved unlock even while the queue is idle', async t => {
+  const {state, get, unlock} = setup(t);
+  state.available = 0;
+  await unlock();
+  assert.ok(readWalletUnlock(account));
+  get('stop').dispatchEvent(event('click'));
+  assert.equal(state.locks.at(-1), true);
+  assert.equal(readWalletUnlock(account), undefined);
+});
+
+test('an idle unlock timeout clears the saved unlock', async t => {
+  const {state, unlock} = setup(t);
+  state.available = 0;
+  await unlock();
+  // The timer must remove the sealed record itself; an expired-but-saved
+  // record would only be discarded lazily on the next read.
+  const storageKey = 'wyrdcoin.wallet-unlock.v1';
+  assert.ok(globalThis.sessionStorage.getItem(storageKey));
+  t.mock.timers.tick(walletUnlockMs);
+  await turn();
+  assert.ok(globalThis.sessionStorage.getItem(storageKey) == null);
+  assert.equal(state.locks.at(-1), true);
+});
+
 test('Accept and Accept all reuse an unlocked wallet without renewing its deadline', async t => {
   const {state, queue, unlock} = setup(t);
   queue.setEnabled(false);
