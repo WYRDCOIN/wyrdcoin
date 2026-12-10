@@ -85,6 +85,11 @@ to 30 decimal places) and converts it to exact raw units before submitting it:
 go run ./scripts/cmd/dev-send "$RECIPIENT_ACCOUNT" 1.5
 ```
 
+To bootstrap funds on the private NAS staging deployment instead, use
+`scripts/cmd/staging-send`, which sends from the staging genesis account over
+an SSH tunnel with identity confirmation and a protected genesis key; see the
+[deployment runbook](deploy/README.md).
+
 ```bash
 # Clone and setup
 git clone <repo>

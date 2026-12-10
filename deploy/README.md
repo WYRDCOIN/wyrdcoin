@@ -46,6 +46,41 @@ ssh -i ${WYRDCOIN_SSH_KEY} -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
 
 On the NAS, SSH forwarding can stay disabled globally; the staging account needs local forwarding with `PermitOpen 127.0.0.1:18080`. After an upgrade, check Discord sign-in and send/receive between disposable staging wallets.
 
+## Bootstrap funds
+
+The staging ledger starts with its whole supply in the genesis account. To fund a disposable wallet, use `scripts/cmd/staging-send`: it connects to the staging node's loopback RPC through an SSH tunnel, verifies the deployment identity and the supplied key before signing anything, and transfers an exact WYRD amount from the genesis account to the recipient.
+
+The genesis private key is a public fixture of the dev network, but still handle it as a credential: never pass it as a command-line argument, never commit it, and keep it in a mode-`600` key file or the `WYRD_GENESIS_PRIVATE_KEY` environment variable. The tool refuses key files that other users can read, never prints the key, and refuses any non-loopback RPC endpoint, any node that does not report the `dev` network with the bundled dev genesis hash, and any key that does not control the genesis account.
+
+1. Open a tunnel to the staging RPC. The NAS account needs local forwarding permission for port 24500 (`PermitOpen 127.0.0.1:24500`):
+
+   ```sh
+   ssh -i ${WYRDCOIN_SSH_KEY} -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
+     -N -L 127.0.0.1:24500:127.0.0.1:24500 ${WYRDCOIN_NAS_USER}@${WYRDCOIN_NAS_HOST}
+   ```
+
+2. Provide the genesis key, for example in a protected file (the fixture key lives in `genesis_dev_keypair.json`):
+
+   ```sh
+   install -m 600 /dev/null ~/.wyrdcoin/staging-genesis.key
+   # write the private key into it, then:
+   chmod 600 ~/.wyrdcoin/staging-genesis.key
+   ```
+
+   or `export WYRD_GENESIS_PRIVATE_KEY=<key>` instead of `--key-file`.
+
+3. Send (amount in WYRD, up to 30 decimal places; 1 WYRD = 10^30 raw units):
+
+   ```sh
+   go run ./scripts/cmd/staging-send \
+     --key-file ~/.wyrdcoin/staging-genesis.key \
+     "$RECIPIENT_ACCOUNT" 1.5
+   ```
+
+   The command shows the RPC endpoint, network identity, genesis balance, recipient, and amount, then requires you to type `send` before anything is submitted (skip with `--yes` only in trusted automation). On success it prints the accepted block hash.
+
+Limitations: one send per invocation, no batching or max-amount convenience, and the balance check reflects the node's state at confirmation time. The bundled local dev stack and the staging deployment share the same dev network identity, so the endpoint and the confirmation prompt are the guard against sending to the wrong place — always check the RPC endpoint and amount the prompt shows.
+
 ## Roll back
 
 For a data-compatible rollback, rerun the install commands from the **previous** release directory with the same OAuth settings and project name. Compose will replace the containers without deleting either volume. For the original `~/wyrdcoin-staging-8da0eeb` release, use its original Compose command (it predates `release.env`):

@@ -144,10 +144,39 @@ func ValidAccount(account string) bool {
 	return accountRe.MatchString(account)
 }
 
+// ValidPrivateKey reports whether key is a 64-character hexadecimal private
+// key. It accepts either letter case.
+func ValidPrivateKey(key string) bool {
+	if len(key) != 64 {
+		return false
+	}
+	for _, char := range key {
+		switch {
+		case char >= '0' && char <= '9', char >= 'a' && char <= 'f', char >= 'A' && char <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // Send performs the full dev send: it verifies the dev network, validates the
 // target, checks the genesis account state, creates and verifies the block,
 // and broadcasts it. It returns the accepted block hash.
 func Send(client Client, target string, amount *big.Int) (string, error) {
+	return SendWithKey(client, target, amount, devKey, GenesisAccount)
+}
+
+// SendWithKey performs the same verified send with an explicit genesis key and
+// account. key must be a 64-digit hexadecimal private key; account must match
+// the account the key controls. The key is never included in error messages.
+func SendWithKey(client Client, target string, amount *big.Int, key, account string) (string, error) {
+	if !ValidPrivateKey(key) {
+		return "", fmt.Errorf("genesis private key must be 64 hexadecimal characters")
+	}
+	if !accountRe.MatchString(account) {
+		return "", fmt.Errorf("genesis account ID is invalid")
+	}
 	if err := requireDevNode(client); err != nil {
 		return "", err
 	}
@@ -160,7 +189,7 @@ func Send(client Client, target string, amount *big.Int) (string, error) {
 	}
 
 	info, err := client.RPC("account_info", map[string]any{
-		"account":        GenesisAccount,
+		"account":        account,
 		"representative": "true",
 	})
 	if err != nil {
@@ -176,14 +205,14 @@ func Send(client Client, target string, amount *big.Int) (string, error) {
 		return "", fmt.Errorf("node returned invalid genesis account state")
 	}
 	if amount.Cmp(balanceInt) > 0 {
-		return "", fmt.Errorf("insufficient funds in the dev genesis account")
+		return "", fmt.Errorf("insufficient funds in the genesis account")
 	}
 	nextBalance := new(big.Int).Sub(balanceInt, amount).String()
 
 	signed, err := client.RPC("block_create", map[string]any{
 		"type":           "state",
 		"json_block":     "true",
-		"key":            devKey,
+		"key":            key,
 		"previous":       frontier,
 		"representative": representative,
 		"balance":        nextBalance,
@@ -204,7 +233,7 @@ func Send(client Client, target string, amount *big.Int) (string, error) {
 	expectedLink := getText(keys, "key")
 
 	expected := map[string]string{
-		"account":         GenesisAccount,
+		"account":         account,
 		"previous":        frontier,
 		"representative":  representative,
 		"balance":         nextBalance,

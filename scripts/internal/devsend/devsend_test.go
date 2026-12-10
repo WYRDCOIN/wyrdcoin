@@ -83,3 +83,46 @@ func TestWyrdAmountNeverLosesPrecision(t *testing.T) {
 		t.Errorf("WyrdAmount(%q) = %s, want %s", input, got, want)
 	}
 }
+
+func TestValidPrivateKey(t *testing.T) {
+	valid := "184FBF7A757BF58B623ABD54122D51395BE7C099F440AC5A12CDF753A2DD6608"
+	for _, key := range []string{valid, strings.ToLower(valid)} {
+		if !ValidPrivateKey(key) {
+			t.Errorf("ValidPrivateKey(%q) = false, want true", key)
+		}
+	}
+	for _, key := range []string{"", "00", strings.Repeat("0", 63), strings.Repeat("0", 65), strings.Repeat("g", 64), valid + "0", " " + valid[:63]} {
+		if ValidPrivateKey(key) {
+			t.Errorf("ValidPrivateKey accepted an invalid key %q", key)
+		}
+	}
+}
+
+// stubClient records actions and returns canned responses, for SendWithKey
+// validation tests that must not reach a node.
+type stubClient struct {
+	calls []string
+}
+
+func (c *stubClient) RPC(action string, fields map[string]any) (map[string]any, error) {
+	c.calls = append(c.calls, action)
+	return map[string]any{}, nil
+}
+
+func TestSendWithKeyValidatesBeforeRPC(t *testing.T) {
+	target := "wyrd_1" + strings.Repeat("1", 59)
+	amount, err := WyrdAmount("1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &stubClient{}
+	if _, err := SendWithKey(client, target, amount, "not-a-key", GenesisAccount); err == nil {
+		t.Error("SendWithKey accepted an invalid private key")
+	}
+	if _, err := SendWithKey(client, target, amount, strings.Repeat("0", 64), "bad-account"); err == nil {
+		t.Error("SendWithKey accepted an invalid account")
+	}
+	if len(client.calls) != 0 {
+		t.Errorf("SendWithKey made RPC calls with invalid input: %v", client.calls)
+	}
+}
