@@ -16,6 +16,7 @@ test('parseSendLink accepts a complete link and trims surrounding whitespace', (
   assert.deepEqual(link, {
     recipient,
     amount: '1.5',
+    sendRequestId: '',
     recipientValid: true,
     amountValid: true,
   });
@@ -50,9 +51,16 @@ test('parseSendLink flags invalid or missing recipients and amounts without thro
   }
 });
 
+test('parseSendLink accepts an optional send request ID', () => {
+  const link = parseSendLink(`?to=${recipient}&amount=1&send_request_id=req_123`);
+  assert.equal(link.sendRequestId, 'req_123');
+  assert.equal(link.recipientValid, true);
+  assert.equal(link.amountValid, true);
+});
+
 test('stripSendLinkParams removes only the send link parameters', () => {
   assert.equal(stripSendLinkParams(`?account=abc&to=${recipient}&amount=1`), 'account=abc');
-  assert.equal(stripSendLinkParams(`?to=${recipient}&amount=1`), '');
+  assert.equal(stripSendLinkParams(`?to=${recipient}&amount=1&send_request_id=req_1`), '');
   assert.equal(stripSendLinkParams('?account=abc'), 'account=abc');
 });
 
@@ -77,6 +85,7 @@ test('takeSendLink reads the link once and strips it from the address bar', t =>
   assert.deepEqual(link, {
     recipient,
     amount: '1',
+    sendRequestId: '',
     recipientValid: true,
     amountValid: true,
   });

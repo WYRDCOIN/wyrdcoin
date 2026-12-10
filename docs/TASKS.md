@@ -1,0 +1,2 @@
+- update the backend with an endpoint to query when a particular send-request is complete using Server-Sent Events. send-request id's be relatively short lived (think minutes). The trigger is when the user actually submits, not when it's validated on the chain.
+- update the discord bot send flow to connect to the send-request endpoint. It should wait for the user to complete this send, reject it, or time out. Then respond in discord. A successful send should post a public message, anything else should be only shown to the sending user.

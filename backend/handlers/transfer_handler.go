@@ -8,15 +8,20 @@ import (
 	"io"
 
 	"net/http"
+	"regexp"
 	"strings"
 
-	apperrors "github.com/wyrdcoin/backend/internal/errors"
 	"github.com/wyrdcoin/backend/internal/blockchain"
+	apperrors "github.com/wyrdcoin/backend/internal/errors"
 	"github.com/wyrdcoin/backend/internal/services"
 	"github.com/wyrdcoin/backend/middleware"
 )
 
 const maxTransferRequestBytes = 64 << 10
+
+var sendRequestIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+func isSendRequestID(id string) bool { return sendRequestIDPattern.MatchString(id) }
 
 // TransferOperations defines the transaction operation exposed by this handler.
 type TransferOperations interface {
@@ -42,9 +47,10 @@ type transferPreparePayload struct {
 }
 
 type transferSubmitPayload struct {
-	TransferID string `json:"transfer_id"`
-	Signature  string `json:"signature"`
-	Work       string `json:"work"`
+	TransferID    string `json:"transfer_id"`
+	Signature     string `json:"signature"`
+	Work          string `json:"work"`
+	SendRequestID string `json:"send_request_id,omitempty"`
 }
 
 // Prepare validates intent, generates node work, and returns an unsigned block template.
@@ -129,6 +135,10 @@ func (h *TransferHandler) Transfer(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.Transfers == nil {
 		h.WriteError(w, fmt.Errorf("transfer handler is not initialized"))
+		return
+	}
+	if payload.SendRequestID != "" && (len(payload.SendRequestID) > 128 || strings.TrimSpace(payload.SendRequestID) != payload.SendRequestID || !isSendRequestID(payload.SendRequestID)) {
+		h.WriteError(w, apperrors.New("send_request_id is invalid", http.StatusBadRequest))
 		return
 	}
 	if strings.TrimSpace(payload.TransferID) == "" || strings.TrimSpace(payload.Signature) == "" || strings.TrimSpace(payload.Work) == "" {

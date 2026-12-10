@@ -11,7 +11,8 @@ export function parseSendLink(search) {
   // Canonical account IDs are lowercase, so trim and normalize the case.
   const recipient = (params.get('to') ?? '').trim().toLowerCase();
   const amount = (params.get('amount') ?? '').trim();
-  if (recipient === '' && amount === '') return null;
+  const sendRequestId = (params.get('send_request_id') ?? '').trim();
+  if (recipient === '' && amount === '' && sendRequestId === '') return null;
   let recipientValid = false;
   if (recipient !== '') {
     try {
@@ -24,6 +25,7 @@ export function parseSendLink(search) {
   return {
     recipient,
     amount,
+    sendRequestId,
     recipientValid,
     amountValid: amount !== '' && parseWyrd(amount) !== null,
   };
@@ -33,6 +35,7 @@ export function stripSendLinkParams(search) {
   const params = new URLSearchParams(typeof search === 'string' ? search : '');
   params.delete('to');
   params.delete('amount');
+  params.delete('send_request_id');
   return params.toString();
 }
 

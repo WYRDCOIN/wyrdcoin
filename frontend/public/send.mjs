@@ -118,6 +118,7 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
   }
 
   function discard() {
+    activeSendRequestId = undefined;
     lock();
     funding = false;
     pending?.abort();
@@ -295,7 +296,7 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
         return;
       }
       if (Date.now() >= deadline) return expire();
-      await submitTransfer(sender, prepared, signature, work, signal);
+      await submitTransfer(sender, prepared, signature, work, signal, activeSendRequestId);
     } catch (error) {
       if (!signal.aborted && error.status !== 401) {
         status.textContent = funding ? copy.fundingStopped : signingMessage(error.code);
@@ -374,8 +375,10 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
     return prepareDraft(sender, draft, local, result.previous);
   }
 
-  async function submitTransfer(sender, prepared, signature, work, signal) {
+  async function submitTransfer(sender, prepared, signature, work, signal, sendRequestId) {
     // Once the POST starts, expiry and cancellation must not imply it was undone.
+    // Consume the link ID so it cannot accidentally tag a later manual send.
+    activeSendRequestId = undefined;
     clearTimeout(expiryTimer);
     submitting = true;
     status.textContent = copy.sending;
@@ -385,7 +388,7 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
       const result = await apiRequest(`/wallet/${encodeURIComponent(sender)}/transfer`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({transfer_id: prepared.transfer_id, signature, work}),
+        body: JSON.stringify({transfer_id: prepared.transfer_id, signature, work, ...(sendRequestId ? {send_request_id: sendRequestId} : {})}),
         signal: AbortSignal.any([signal, AbortSignal.timeout(SUBMIT_TIMEOUT_MS)]),
       });
       signal.throwIfAborted();
@@ -440,10 +443,13 @@ export function createSendView(section, {refreshBalance, claimQueue, requestPass
   // complete and valid; the review dialog (or passphrase prompt) still gates
   // signing, so nothing is sent without confirmation. Otherwise keep the
   // link's values in the fields and ask the user to correct them.
-  function applySendLink({recipient, amount, recipientValid, amountValid}) {
+  let activeSendRequestId;
+
+  function applySendLink({recipient, amount, sendRequestId: requestId, recipientValid, amountValid}) {
     if (!accountId || needsReload || pending) return false;
     recipientInput.value = recipient;
     amountInput.value = amount;
+    activeSendRequestId = requestId || undefined;
     refreshValidation();
     if (!recipientValid || !amountValid) {
       status.textContent = copy.sendLinkIncomplete;

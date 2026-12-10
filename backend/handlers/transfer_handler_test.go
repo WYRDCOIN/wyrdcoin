@@ -94,7 +94,7 @@ func TestTransferHandlerPrepareReturnsUnsignedTemplate(t *testing.T) {
 func TestTransferHandlerSubmitsPreparedIntent(t *testing.T) {
 	service := &transferHandlerService{hash: "block-hash"}
 	handler := http.HandlerFunc(NewTransferHandler(service).Transfer)
-	body := `{"transfer_id":"opaque-id","signature":"signature","work":"0000000000000000"}`
+	body := `{"transfer_id":"opaque-id","signature":"signature","work":"0000000000000000","send_request_id":"req_123"}`
 	recorder := transferHandlerRequest(t, handler, http.MethodPost, "/wallet/nano_sender/transfer", body, true, true)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, body=%s; want 200", recorder.Code, recorder.Body.String())
@@ -126,6 +126,7 @@ func TestTransferHandlerRejectsInvalidRequests(t *testing.T) {
 		{"invalid recipient", http.MethodPost, "/wallet/nano_sender/transfer/prepare", `{"recipient":"nano_invalid","amount":"1"}`, http.StatusBadRequest, true, true, true},
 		{"oversized body", http.MethodPost, "/wallet/nano_sender/transfer/prepare", strings.Repeat(" ", maxTransferRequestBytes+1), http.StatusRequestEntityTooLarge, true, true, true},
 		{"missing submit signature/work", http.MethodPost, "/wallet/nano_sender/transfer", `{"transfer_id":"opaque-id"}`, http.StatusBadRequest, true, true, true},
+		{"invalid send request ID", http.MethodPost, "/wallet/nano_sender/transfer", `{"transfer_id":"opaque-id","signature":"sig","work":"work","send_request_id":"bad id"}`, http.StatusBadRequest, true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var service *transferHandlerService

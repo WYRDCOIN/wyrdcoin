@@ -236,7 +236,7 @@ The template is authoritative and must not be modified except to add `work` and 
 
 `POST /wallet/{accountId}/transfer`
 
-After computing work and signing the prepared block locally, submit only the `transfer_id`, `signature`, and `work`. The server retrieves the stored template, confirms the user/account binding and expiry, checks that the account frontier and balance have not changed, then adds signature/work and submits the block to Nano. Client-supplied recipient, amount, frontier, or other block fields are not accepted at this stage.
+After computing work and signing the prepared block locally, submit the `transfer_id`, `signature`, and `work`. A send link may additionally supply `send_request_id`, a 1–128 character ASCII identifier containing only letters, digits, `_`, or `-`; omit it for older links. The server retrieves the stored template, confirms the user/account binding and expiry, checks that the account frontier and balance have not changed, then adds signature/work and submits the block to Nano. Client-supplied recipient, amount, frontier, or other block fields are not accepted at this stage. The optional send-request ID is currently accepted but not persisted or queried.
 
 #### Request
 
