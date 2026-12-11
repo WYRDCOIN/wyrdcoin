@@ -9,9 +9,11 @@ Build on Linux x86-64, not on the NAS. Install Docker with Compose, Go 1.25.11 o
 Before using NAS tooling, create and fill in the ignored local connection file:
 
 ```sh
-cp deploy/.env.nas.local.example deploy/.env.nas.local
-chmod 600 deploy/.env.nas.local
-# Edit the host, username, and SSH key path, then load them in this shell:
+if [ ! -f deploy/.env.nas.local ]; then
+  cp deploy/.env.nas.local.example deploy/.env.nas.local
+  chmod 600 deploy/.env.nas.local
+  # Edit the host, username, and SSH key path once in this ignored file.
+fi
 . deploy/.env.nas.local
 ```
 
