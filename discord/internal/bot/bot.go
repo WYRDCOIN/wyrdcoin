@@ -40,8 +40,13 @@ func New(cfg config.Config, api wyrdcoin.Client, registry *Registry, log *slog.L
 	}
 }
 
+// reconnectBackoff is the delay between gateway connection attempts after
+// the connection dies.
+const reconnectBackoff = 5 * time.Second
+
 // Run connects to the Discord gateway and serves interactions until ctx
-// is cancelled.
+// is cancelled. It re-dials the gateway whenever a connection ends so a
+// dropped connection never leaves the bot deaf to interactions.
 func (b *Bot) Run(ctx context.Context) error {
 	applicationID, err := b.rest.fetchApplicationID(ctx)
 	if err != nil {
@@ -65,6 +70,32 @@ func (b *Bot) Run(ctx context.Context) error {
 		return fmt.Errorf("fetch gateway url: %w", err)
 	}
 
+	// The gateway connection is not durable: Discord drops it periodically
+	// and network failures kill it at any time. Dial a fresh connection and
+	// re-identify on every failure; the old connection is never reused.
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := b.runGatewayConnection(ctx, gwURL)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			b.log.Warn("discord gateway connection failed, retrying", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(reconnectBackoff):
+		}
+	}
+}
+
+// runGatewayConnection dials one gateway connection, identifies, and serves
+// events until the connection dies or ctx is cancelled. It returns an error
+// when the connection ends so the caller can retry with a fresh dial.
+func (b *Bot) runGatewayConnection(ctx context.Context, gwURL string) error {
 	conn, resp, err := websocket.DefaultDialer.DialContext(ctx, gwURL, nil)
 	if err != nil {
 		if resp != nil {

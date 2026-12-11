@@ -16,7 +16,6 @@ const (
 	opDispatch  int = 0
 	opHeartbeat int = 1
 	opIdentify  int = 2
-	opResume    int = 6
 	opReconnect int = 7
 	opHello     int = 10
 )
@@ -103,8 +102,9 @@ func parseInteraction(payload []byte) (Invocation, error) {
 }
 
 // gateway is a minimal Discord gateway connection: identify, heartbeat,
-// and dispatch events to a handler. Reconnects by re-identifying (resume
-// is intentionally not implemented in the skeleton).
+// and dispatch events to a handler. It never reconnects itself: once the
+// connection dies, run returns an error and the caller must dial a fresh
+// connection and identify again (resume is intentionally not implemented).
 type gateway struct {
 	conn              *websocket.Conn
 	log               *slog.Logger
@@ -137,7 +137,12 @@ func (g *gateway) identify(token string) error {
 
 // run reads gateway events until ctx is cancelled or the connection dies.
 // Events are passed to onEvent, which handles acks and dispatch internally.
+// Any read or handling failure is returned so the caller can dial a fresh
+// connection; a broken connection is never reused.
 func (g *gateway) run(ctx context.Context, token string, onEvent func(ev event) error) error {
+	done := make(chan struct{})
+	defer close(done)
+
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -148,32 +153,19 @@ func (g *gateway) run(ctx context.Context, token string, onEvent func(ev event) 
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			g.log.Warn("gateway read failed, reconnecting", "error", err)
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(5 * time.Second):
-			}
-			if err := g.reconnect(ctx, token); err != nil {
-				g.log.Warn("gateway reconnect failed", "error", err)
-				continue
-			}
-			continue
+			return fmt.Errorf("read gateway event: %w", err)
 		}
 
-		if err := g.handleEvent(ctx, token, ev, onEvent); err != nil {
+		if err := g.handleEvent(ctx, token, ev, onEvent, done); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			g.log.Warn("gateway event handling failed, reconnecting", "error", err)
-			if err := g.reconnect(ctx, token); err != nil {
-				g.log.Warn("gateway reconnect failed", "error", err)
-			}
+			return fmt.Errorf("handle gateway event %q: %w", ev.T, err)
 		}
 	}
 }
 
-func (g *gateway) handleEvent(ctx context.Context, token string, ev event, onEvent func(event) error) error {
+func (g *gateway) handleEvent(ctx context.Context, token string, ev event, onEvent func(event) error, done chan struct{}) error {
 	switch ev.Op {
 	case opHello:
 		var hello struct {
@@ -185,7 +177,7 @@ func (g *gateway) handleEvent(ctx context.Context, token string, ev event, onEve
 		if err := g.identify(token); err != nil {
 			return fmt.Errorf("identify: %w", err)
 		}
-		return g.startHeartbeat(ctx)
+		return g.startHeartbeat(ctx, done)
 	case opDispatch:
 		if ev.S != nil {
 			g.mu.Lock()
@@ -201,9 +193,10 @@ func (g *gateway) handleEvent(ctx context.Context, token string, ev event, onEve
 	}
 }
 
-// startHeartbeat sends heartbeats on a fixed interval until ctx is done.
-// A heartbeat failure is logged; the read loop handles reconnection.
-func (g *gateway) startHeartbeat(ctx context.Context) error {
+// startHeartbeat sends heartbeats on a fixed interval until ctx or the
+// connection's done signal fires, so a stale heartbeat goroutine never
+// writes to a superseded connection.
+func (g *gateway) startHeartbeat(ctx context.Context, done chan struct{}) error {
 	interval := g.heartbeatInterval
 	if interval <= 0 {
 		interval = defaultHeartbeatInterval
@@ -214,6 +207,8 @@ func (g *gateway) startHeartbeat(ctx context.Context) error {
 		for {
 			select {
 			case <-ctx.Done():
+				return
+			case <-done:
 				return
 			case <-ticker.C:
 				g.mu.Lock()
@@ -227,20 +222,4 @@ func (g *gateway) startHeartbeat(ctx context.Context) error {
 		}
 	}()
 	return nil
-}
-
-func (g *gateway) reconnect(ctx context.Context, token string) error {
-	g.mu.Lock()
-	seq := g.seq
-	g.mu.Unlock()
-
-	d := map[string]any{"token": token}
-	if seq != nil {
-		d["seq"] = *seq
-		// Resume if the server supports it; fall back to identify.
-		if err := g.send(opResume, d); err == nil {
-			return nil
-		}
-	}
-	return g.identify(token)
 }
