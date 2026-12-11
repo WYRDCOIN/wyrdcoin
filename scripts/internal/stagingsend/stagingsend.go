@@ -179,6 +179,10 @@ func Send(client devsend.Client, req Request, stdin io.Reader, stdout io.Writer)
 	if err != nil {
 		return "", err
 	}
+	return sendWithIdentity(client, req, identity, stdin, stdout)
+}
+
+func sendWithIdentity(client devsend.Client, req Request, identity networkConfig, stdin io.Reader, stdout io.Writer) (string, error) {
 	if !devsend.ValidPrivateKey(req.Key) {
 		return "", fmt.Errorf("genesis private key must be 64 hexadecimal characters")
 	}

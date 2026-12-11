@@ -6,6 +6,17 @@ This deploys a **dev ledger with public fixture keys** in two long-running conta
 
 Build on Linux x86-64, not on the NAS. Install Docker with Compose, Go 1.25.11 or newer, and a C compiler. From the parent checkout, fetch the pinned source with `git submodule update --init --recursive node/nano-node` and follow the [node build instructions](https://docs.nano.org/integration-guides/build-options/) for that source. Use a Linux amd64 binary compatible with the Debian Trixie image (no host-specific CPU flags); never use an upstream binary. The packaging script checks the submodule checkout, but cannot verify that a supplied executable was built from it.
 
+Before using NAS tooling, create and fill in the ignored local connection file:
+
+```sh
+cp deploy/.env.nas.local.example deploy/.env.nas.local
+chmod 600 deploy/.env.nas.local
+# Edit the host, username, and SSH key path, then load them in this shell:
+. deploy/.env.nas.local
+```
+
+Build and upload from the parent checkout:
+
 ```bash
 node_binary=$(realpath node/nano-node/nano_node)  # adjust to your build output
 make -C backend test-e2e-live E2E_NODE_BINARY="$node_binary"
@@ -15,7 +26,7 @@ go run ./scripts/cmd/upload-staging "$bundle"
 
 The build uses committed backend source, deployment files, and public assets from the parent checkout. It packages three images (node, combined wallet/frontend/backend, and the Discord bot). The bundle contains staging and beta Compose manifests, release tags, build metadata, images, and checksums; it does not include credentials or data. The upload verifies checksums on both ends, refuses to overwrite an existing release directory, and prints the new path. It does not run Docker or switch releases. Treat each archive as an immutable release unit: its image tags are tied to the recorded parent and node commits. Load only images from the selected release archive; do not rebuild or pull mutable tags when deploying.
 
-If key access is not set up, run `go run ./scripts/cmd/setup-nas-ssh` from a terminal. The upload uses `${WYRDCOIN_SSH_KEY}` unless `WYRDCOIN_SSH_KEY` is set. Use a trusted NAS host key, and load a passphrase-protected key into your agent first. Docker stays admin-only; don't loosen `docker.sock` permissions.
+If key access is not set up, source `deploy/.env.nas.local` and run `go run ./scripts/cmd/setup-nas-ssh` from a terminal. The host, username, and key path are read from `WYRDCOIN_NAS_HOST`, `WYRDCOIN_NAS_USER`, and `WYRDCOIN_SSH_KEY`; keep those values only in the ignored local env file. Use a trusted NAS host key, and load a passphrase-protected key into your agent first. Docker stays admin-only; don't loosen `docker.sock` permissions.
 
 ## Install or upgrade
 
@@ -70,8 +81,9 @@ Retry readiness after a few seconds if needed. Expect `{"status":"ok","database"
 From your workstation, keep this tunnel open and visit `http://localhost:18080` (use `localhost` to match the OAuth callback):
 
 ```sh
-ssh -i ${WYRDCOIN_SSH_KEY} -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
-  -N -L 127.0.0.1:18080:127.0.0.1:18080 ${WYRDCOIN_NAS_USER}@${WYRDCOIN_NAS_HOST}
+. deploy/.env.nas.local
+ssh -i "$WYRDCOIN_SSH_KEY" -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
+  -N -L 127.0.0.1:18080:127.0.0.1:18080 "$WYRDCOIN_NAS_USER@$WYRDCOIN_NAS_HOST"
 ```
 
 On the NAS, SSH forwarding can stay disabled globally; restrict local forwarding to the required loopback destinations. Include `127.0.0.1:18080` for the wallet and `127.0.0.1:55000` for beta RPC (and `127.0.0.1:24500` only if dev staging RPC is needed). After an upgrade, check Discord sign-in and send/receive between disposable wallets.
@@ -85,8 +97,9 @@ The dev genesis key is a public fixture, but still handle it as a credential. Th
 1. Open a tunnel to the staging RPC. The NAS account needs local forwarding permission for port 24500 (`PermitOpen 127.0.0.1:24500`):
 
    ```sh
-   ssh -i ${WYRDCOIN_SSH_KEY} -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
-     -N -L 127.0.0.1:24500:127.0.0.1:24500 ${WYRDCOIN_NAS_USER}@${WYRDCOIN_NAS_HOST}
+   . deploy/.env.nas.local
+   ssh -i "$WYRDCOIN_SSH_KEY" -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
+     -N -L 127.0.0.1:24500:127.0.0.1:24500 "$WYRDCOIN_NAS_USER@$WYRDCOIN_NAS_HOST"
    ```
 
 2. Provide the genesis key, for example in a protected file (the fixture key lives in `genesis_dev_keypair.json`):
@@ -112,9 +125,10 @@ The dev genesis key is a public fixture, but still handle it as a credential. Th
 For beta, the same command selects the beta genesis and defaults to RPC port 55000. For the NAS, create a local tunnel and run it from the repository root:
 
 ```sh
-ssh -i ${WYRDCOIN_SSH_KEY} -o IdentitiesOnly=yes \
-  -N -L 127.0.0.1:15500:127.0.0.1:55000 ${WYRDCOIN_NAS_USER}@${WYRDCOIN_NAS_HOST}
-# In another terminal:
+. deploy/.env.nas.local
+ssh -i "$WYRDCOIN_SSH_KEY" -o IdentitiesOnly=yes \
+  -N -L 127.0.0.1:15500:127.0.0.1:55000 "$WYRDCOIN_NAS_USER@$WYRDCOIN_NAS_HOST"
+# In another terminal (source the local env file there too):
 go run ./scripts/cmd/staging-send --network beta \
   --rpc-url http://127.0.0.1:15500 "$RECIPIENT_ACCOUNT" 1
 ```

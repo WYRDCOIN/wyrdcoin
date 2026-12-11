@@ -122,7 +122,7 @@ Account addresses use `wyrd_` across the node, wallet API, and browser. The Nano
    #### Step 4: Recompile
 
    ```bash
-   cd ${WYRDCOIN_REPO_ROOT}/node/nano-node
+   cd node/nano-node
    rm -rf CMakeCache.txt CMakeFiles
    cmake .
    make -j$(nproc)
@@ -131,7 +131,7 @@ Account addresses use `wyrd_` across the node, wallet API, and browser. The Nano
    #### Step 5: Test Genesis
 
    ```bash
-   cd ${WYRDCOIN_REPO_ROOT}/node/nano-node
+   cd node/nano-node
    ./nano_node --network live --data_path /tmp/live_test --initialize
    ```
 

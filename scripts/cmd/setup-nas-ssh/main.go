@@ -5,51 +5,31 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-)
 
-const host = "${WYRDCOIN_NAS_HOST}"
+	"github.com/wyrdcoin/scripts/internal/nasconfig"
+)
 
 func main() {
 	os.Exit(run())
 }
 
 func run() int {
-	if len(os.Args) > 2 {
-		fmt.Fprintf(os.Stderr, "Usage: %s [ssh-username]\n", os.Args[0])
+	if len(os.Args) != 1 {
+		fmt.Fprintf(os.Stderr, "Usage: %s (source %s first)\n", os.Args[0], nasconfig.EnvFileHint)
 		return 2
 	}
-	username := ""
-	if len(os.Args) == 2 {
-		username = os.Args[1]
-	} else {
-		fmt.Printf("SSH username for %s: ", host)
-		reader := bufio.NewReader(os.Stdin)
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "Could not read the SSH username.")
-			return 1
-		}
-		username = trimNewline(line)
-	}
-	if !validUsername(username) {
-		fmt.Fprintln(os.Stderr, "Invalid SSH username.")
-		return 2
-	}
-	target := username + "@" + host
-
-	home, err := os.UserHomeDir()
+	cfg, err := nasconfig.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Cannot determine home directory: %v\n", err)
-		return 1
+		fmt.Fprintf(os.Stderr, "setup-nas-ssh: %v\n", err)
+		return 2
 	}
-	key := filepath.Join(home, ".ssh", "${WYRDCOIN_SSH_KEY}")
+	target := cfg.User + "@" + cfg.Host
+	key := cfg.SSHKey
 
 	for _, command := range []string{"ssh", "ssh-keygen", "ssh-copy-id"} {
 		if _, err := exec.LookPath(command); err != nil {
@@ -66,7 +46,7 @@ func run() int {
 		// ssh-keygen prompts for the passphrase interactively, like the
 		// original script.
 		keygen := exec.Command("ssh-keygen", "-t", "ed25519",
-			"-C", "wyrdcoin-staging@"+host, "-f", key)
+			"-C", "wyrdcoin-staging@"+cfg.Host, "-f", key)
 		keygen.Stdin = os.Stdin
 		keygen.Stdout = os.Stdout
 		keygen.Stderr = os.Stderr
@@ -105,22 +85,9 @@ func run() int {
 	return 0
 }
 
-var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
-
-func validUsername(username string) bool {
-	return usernamePattern.MatchString(username)
-}
-
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
-}
-
-func trimNewline(s string) string {
-	for len(s) > 0 && (s[len(s)-1] == '\n' || s[len(s)-1] == '\r') {
-		s = s[:len(s)-1]
-	}
-	return s
 }
 
 func exitStatus(err error) int {

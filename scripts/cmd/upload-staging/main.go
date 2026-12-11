@@ -13,14 +13,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/wyrdcoin/scripts/internal/nasconfig"
 )
 
-const host = "${WYRDCOIN_NAS_HOST}"
-
 var (
-	usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
-	releasePattern  = regexp.MustCompile(`^WYRDCOIN_RELEASE=([0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}-[a-f0-9]{12})$`)
-	files           = []string{"compose.yaml", "compose.beta.yaml", "release.env", "BUILD_INFO", "images.tar.gz", "SHA256SUMS"}
+	releasePattern = regexp.MustCompile(`^WYRDCOIN_RELEASE=([0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}-[a-f0-9]{12})$`)
+	files          = []string{"compose.yaml", "compose.beta.yaml", "release.env", "BUILD_INFO", "images.tar.gz", "SHA256SUMS"}
 )
 
 const remoteScript = `
@@ -42,26 +41,26 @@ func main() {
 }
 
 func run() int {
-	if len(os.Args) != 3 {
+	if len(os.Args) != 2 {
 		usage()
 		return 2
 	}
-	bundle, username := os.Args[1], os.Args[2]
+	bundle := os.Args[1]
 	info, err := os.Stat(bundle)
-	if !usernamePattern.MatchString(username) || err != nil || !info.IsDir() {
+	if err != nil || !info.IsDir() {
 		usage()
 		return 2
 	}
-	target := username + "@" + host
-
-	home, err := os.UserHomeDir()
+	cfg, err := nasconfig.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Cannot determine home directory: %v\n", err)
-		return 1
+		fmt.Fprintf(os.Stderr, "upload-staging: %v\n", err)
+		return 2
 	}
-	key := os.Getenv("WYRDCOIN_SSH_KEY")
-	if key == "" {
-		key = filepath.Join(home, ".ssh", "${WYRDCOIN_SSH_KEY}")
+	target := cfg.User + "@" + cfg.Host
+	keyInfo, err := os.Stat(cfg.SSHKey)
+	if err != nil || !keyInfo.Mode().IsRegular() {
+		fmt.Fprintln(os.Stderr, "upload-staging: configured SSH key is not a regular file")
+		return 1
 	}
 
 	data, err := os.ReadFile(filepath.Join(bundle, "release.env"))
@@ -89,7 +88,7 @@ func run() int {
 		return exitStatus(err)
 	}
 
-	sshCmd := exec.Command("ssh", "-T", "-i", key,
+	sshCmd := exec.Command("ssh", "-T", "-i", cfg.SSHKey,
 		"-o", "IdentitiesOnly=yes",
 		"-o", "BatchMode=yes",
 		"-o", "StrictHostKeyChecking=yes",
@@ -134,7 +133,7 @@ func run() int {
 }
 
 func usage() {
-	fmt.Fprintf(os.Stderr, "Usage: %s /path/to/bundle nas-ssh-username\n", os.Args[0])
+	fmt.Fprintf(os.Stderr, "Usage: %s /path/to/bundle (source %s first)\n", os.Args[0], nasconfig.EnvFileHint)
 }
 
 func exitStatus(err error) int {

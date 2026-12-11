@@ -13,8 +13,7 @@ import (
 )
 
 const (
-	testDevKey  = "184FBF7A757BF58B623ABD54122D51395BE7C099F440AC5A12CDF753A2DD6608"
-	testBetaKey = "0000000000000000000000000000000000000000000000000000000000000000"
+	testDevKey = "184FBF7A757BF58B623ABD54122D51395BE7C099F440AC5A12CDF753A2DD6608"
 	// The target's public key as the node would report it via account_key.
 	testTargetKey = "A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90"
 	testFrontier  = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -22,6 +21,8 @@ const (
 )
 
 var (
+	// A harmless deterministic test seed, unrelated to either network key.
+	testOtherKey = strings.Repeat("0", 64)
 	// A format-valid account ID distinct from the genesis account.
 	testTarget = "wyrd_1" + strings.Repeat("1", 59)
 	testRep    = "wyrd_1" + strings.Repeat("3", 59)
@@ -103,6 +104,17 @@ func oneWYRD() *big.Int {
 	return amount
 }
 
+func TestNetworkIdentityBeta(t *testing.T) {
+	identity, err := networkIdentity("beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if identity.name != "beta" || identity.hash != "5812D4BE635A93787B5EFCF02076B7F838A2FE52E803208AE212A1D0CE3545FF" ||
+		identity.account != "wyrd_377dnsahyabt9k1jqc4pkdm5w6yy4fhx833qdhnaxhx1y6t7k98afuymtsd9" || identity.port != BetaDefaultRPCPort {
+		t.Errorf("networkIdentity(beta) = %+v", identity)
+	}
+}
+
 func TestAccountFromPrivateKey(t *testing.T) {
 	account, err := AccountFromPrivateKey(testDevKey)
 	if err != nil {
@@ -111,12 +123,9 @@ func TestAccountFromPrivateKey(t *testing.T) {
 	if account != devsend.GenesisAccount {
 		t.Errorf("AccountFromPrivateKey(dev) = %s, want %s", account, devsend.GenesisAccount)
 	}
-	account, err = AccountFromPrivateKey(testBetaKey)
-	if err != nil {
-		t.Fatalf("AccountFromPrivateKey(beta) returned error: %v", err)
-	}
-	if account != "wyrd_377dnsahyabt9k1jqc4pkdm5w6yy4fhx833qdhnaxhx1y6t7k98afuymtsd9" {
-		t.Errorf("AccountFromPrivateKey(beta) = %s, want the beta genesis account", account)
+	account, err = AccountFromPrivateKey(testOtherKey)
+	if err != nil || account == "" {
+		t.Fatalf("AccountFromPrivateKey(test seed) = %q, %v", account, err)
 	}
 	// Lowercase hex is accepted as well.
 	if account, err := AccountFromPrivateKey(strings.ToLower(testDevKey)); err != nil || account != devsend.GenesisAccount {
@@ -156,7 +165,7 @@ func TestParseRPCURL(t *testing.T) {
 	for _, raw := range []string{
 		"https://127.0.0.1:24500",
 		"http://10.0.0.5:24500",
-		"http://${WYRDCOIN_NAS_HOST}:24500",
+		"http://nas.example.invalid:24500",
 		"http://127.0.0.1:24500/admin",
 		"http://127.0.0.1:24500/?x=1",
 		"http://user@127.0.0.1:24500",
@@ -173,12 +182,12 @@ func TestParseRPCURL(t *testing.T) {
 
 func TestLoadBetaPrivateKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "genesis_beta_keypair.json")
-	content := `{"private_key":"` + testBetaKey + `","account":"` + BetaGenesisAccount + `"}`
+	content := `{"private_key":"` + testOtherKey + `","account":"` + BetaGenesisAccount + `"}`
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	key, err := LoadBetaPrivateKey(path)
-	if err != nil || key != testBetaKey {
+	if err != nil || key != testOtherKey {
 		t.Fatalf("LoadBetaPrivateKey() = %q, %v", key, err)
 	}
 	if err := os.Chmod(path, 0o644); err != nil {
@@ -270,24 +279,33 @@ func TestSendHappyPath(t *testing.T) {
 }
 
 func TestSendBetaHappyPath(t *testing.T) {
-	client := newFakeClientForNetwork("100000000000000000000000000000000000000", "beta", BetaGenesisHash, BetaGenesisAccount)
+	account, err := AccountFromPrivateKey(testOtherKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := networkIdentity("beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity.account = account
+	client := newFakeClientForNetwork("100000000000000000000000000000000000000", "beta", BetaGenesisHash, account)
 	var stdout bytes.Buffer
-	hash, err := Send(client, Request{
+	hash, err := sendWithIdentity(client, Request{
 		Network:    "beta",
 		RPCURL:     "http://127.0.0.1:55000",
 		Target:     testTarget,
 		Amount:     oneWYRD(),
 		AmountText: "1",
-		Key:        testBetaKey,
+		Key:        testOtherKey,
 		AssumeYes:  true,
-	}, strings.NewReader(""), &stdout)
+	}, identity, strings.NewReader(""), &stdout)
 	if err != nil {
 		t.Fatalf("Send(beta) returned error: %v", err)
 	}
 	if hash != testBlockHash {
 		t.Errorf("Send(beta) returned hash %s, want %s", hash, testBlockHash)
 	}
-	if len(client.blockKeys) != 1 || client.blockKeys[0] != testBetaKey {
+	if len(client.blockKeys) != 1 || client.blockKeys[0] != testOtherKey {
 		t.Errorf("beta block_create used key(s) %v", client.blockKeys)
 	}
 }
@@ -354,7 +372,7 @@ func TestSendRefusesWrongNetwork(t *testing.T) {
 
 func TestSendBetaRefusesWrongGenesisHash(t *testing.T) {
 	client := newFakeClientForNetwork("100000000000000000000000000000000000000", "beta", GenesisHash, BetaGenesisAccount)
-	_, err := Send(client, Request{Network: "beta", Target: testTarget, Amount: oneWYRD(), Key: testBetaKey, AssumeYes: true}, strings.NewReader(""), &bytes.Buffer{})
+	_, err := Send(client, Request{Network: "beta", Target: testTarget, Amount: oneWYRD(), Key: testOtherKey, AssumeYes: true}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil {
 		t.Fatal("Send accepted beta with a non-beta genesis hash")
 	}
@@ -365,11 +383,11 @@ func TestSendBetaRefusesWrongGenesisHash(t *testing.T) {
 
 func TestSendRefusesWrongKeyAccount(t *testing.T) {
 	client := newFakeClient("340282366920938463463374607431768211455")
-	_, err := Send(client, Request{Target: testTarget, Amount: oneWYRD(), Key: testBetaKey, AssumeYes: true}, strings.NewReader(""), &bytes.Buffer{})
+	_, err := Send(client, Request{Target: testTarget, Amount: oneWYRD(), Key: testOtherKey, AssumeYes: true}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil {
 		t.Fatal("Send accepted a key that does not control the genesis account")
 	}
-	if strings.Contains(err.Error(), testBetaKey) {
+	if strings.Contains(err.Error(), testOtherKey) {
 		t.Errorf("Send leaked the key in its error: %v", err)
 	}
 	if client.saw("block_create") {
