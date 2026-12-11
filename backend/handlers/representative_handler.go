@@ -21,6 +21,39 @@ type representativeChangeSubmitPayload struct {
 	Work      string `json:"work"`
 }
 
+// GetRepresentativeStatus returns the signed-in user's current and configured
+// default representatives. The default is empty when the network has none.
+func (h *TransferHandler) GetRepresentativeStatus(w http.ResponseWriter, r *http.Request) {
+	if r == nil || r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		h.WriteError(w, apperrors.New("method not allowed", http.StatusMethodNotAllowed))
+		return
+	}
+	if h == nil || h.RepresentativeChanges == nil {
+		h.WriteError(w, apperrors.New("representative changes are not configured", http.StatusServiceUnavailable))
+		return
+	}
+	userID, ok := h.authenticatedUserID(w, r)
+	if !ok {
+		return
+	}
+	account := strings.TrimSpace(r.PathValue("accountId"))
+	if account == "" {
+		h.WriteError(w, apperrors.New("account ID is required", http.StatusBadRequest))
+		return
+	}
+	status, err := h.RepresentativeChanges.GetRepresentativeStatus(r.Context(), userID, account)
+	if err != nil {
+		h.writeRepresentativeChangeError(w, err)
+		return
+	}
+	if status == nil {
+		h.WriteError(w, fmt.Errorf("representative status returned no result"))
+		return
+	}
+	h.WriteJSON(w, http.StatusOK, status)
+}
+
 // PrepareRepresentativeChange returns a short-lived unsigned template for the
 // authenticated account to change its representative.
 func (h *TransferHandler) PrepareRepresentativeChange(w http.ResponseWriter, r *http.Request) {

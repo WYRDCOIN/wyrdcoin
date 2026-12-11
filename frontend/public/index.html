@@ -46,6 +46,12 @@
             <dd id="wallet-incoming" data-wallet-data></dd>
           </dl>
           <p id="live-status" role="status"></p>
+          <section id="representative-control" aria-labelledby="representative-heading" hidden>
+            <h3 id="representative-heading" data-text="representative"></h3>
+            <p id="representative-current"></p>
+            <button id="representative-change" type="button" hidden data-text="delegateToDefaultRepresentative"></button>
+            <p id="representative-status" role="status" tabindex="-1"></p>
+          </section>
           <section id="wallet-pending" aria-labelledby="pending-heading" hidden>
             <h3 id="pending-heading" data-text="pendingRequests"></h3>
             <ul id="pending-entries" class="history-entries"></ul>

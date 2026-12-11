@@ -48,6 +48,12 @@ func (f *transferHandlerService) SubmitPreparedTransfer(_ context.Context, userI
 	return f.hash, f.err
 }
 
+func (f *transferHandlerService) GetRepresentativeStatus(_ context.Context, userID int64, account string) (*services.RepresentativeStatus, error) {
+	f.calls++
+	f.userID, f.account = userID, account
+	return &services.RepresentativeStatus{Open: true}, f.err
+}
+
 func (f *transferHandlerService) PrepareRepresentativeChange(_ context.Context, userID int64, account, representative string) (*services.RepresentativeChangeTemplate, error) {
 	f.calls++
 	f.userID, f.account, f.representative = userID, account, representative

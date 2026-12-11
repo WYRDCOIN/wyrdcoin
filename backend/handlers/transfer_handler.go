@@ -30,6 +30,7 @@ type TransferOperations interface {
 }
 
 type RepresentativeChangeOperations interface {
+	GetRepresentativeStatus(ctx context.Context, userID int64, account string) (*services.RepresentativeStatus, error)
 	PrepareRepresentativeChange(ctx context.Context, userID int64, account, representative string) (*services.RepresentativeChangeTemplate, error)
 	SubmitRepresentativeChange(ctx context.Context, userID int64, account, changeID, signature, work string) (string, error)
 }

@@ -95,6 +95,23 @@ test('one explicit unlock claims each source in order, even before confirmation'
   assert.equal(state.busy, false);
 });
 
+test('a wallet action reuses the local signer or unlocks once without sending passphrase to the backend', async t => {
+  const {queue, state} = setup(t);
+  const trigger = {isConnected: true, focus() {}};
+  const signed = await queue.withWallet(trigger, async ({accountId: activeAccount, signer, signal}) => {
+    assert.equal(activeAccount, account);
+    signal.throwIfAborted();
+    return signer.signRepresentativeChange({type: 'state'}, 'root', {accountId: activeAccount});
+  }, {title: 'Unlock wallet to delegate', actionLabel: 'Delegate'});
+  assert.equal(signed, claimFixtures[0].signature);
+  assert.deepEqual(state.messages.map(message => message.operation), ['unlock-session', 'session-representative-change']);
+  assert.equal(state.prompts.length, 1);
+  assert.deepEqual(state.prompts[0], {title: 'Unlock wallet to delegate', action: 'Delegate'});
+  assert.equal(state.reads.includes('/api/wallet/enrollment'), true);
+  assert.equal(state.writes.some(([, body]) => Object.hasOwn(body, 'passphrase')), false);
+  queue.reset();
+});
+
 test('automatic claiming is always armed but only runs while the wallet is unlocked', async t => {
   const {state} = setup(t);
   t.mock.timers.tick(60_000);

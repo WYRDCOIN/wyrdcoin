@@ -136,6 +136,12 @@ Send only `{"claim_id":"<prepared ID>","signature":"<hex signature>","work":"<he
 
 `200 OK` with `{"hash":"<transaction reference>"}` means the node accepted the claim, not that it is confirmed. Refresh wallet funds and incoming transfers; use transaction history to check confirmation. Invalid input or rejected signature/work returns `400 Bad Request`; an unowned account returns `404 Not Found`. An invalid, expired, used, or stale intent or an unavailable source returns `409 Conflict`: refresh and prepare a fresh claim. If the result is unknown (for example, a lost response or server error), refresh balance, incoming transfers, and history before making a new attempt. Never automatically resubmit.
 
+### Representative status
+
+`GET /wallet/{accountId}/representative/status`
+
+Returns `{"open":true,"current_representative":"...","default_representative":"...","is_default":false}` for an open account. If the account is unopened, `open` is false and no current representative is returned. `default_representative` is omitted when the network has no configured default. This read-only endpoint lets clients surface a delegation action only when the account needs one.
+
 ### Prepare a representative change
 
 `POST /wallet/{accountId}/representative/prepare`

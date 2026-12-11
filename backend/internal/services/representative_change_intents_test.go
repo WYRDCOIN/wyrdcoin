@@ -57,6 +57,33 @@ func TestPrepareAndSubmitRepresentativeChangeIntent(t *testing.T) {
 	}
 }
 
+func TestGetRepresentativeStatusReportsConfiguredDefault(t *testing.T) {
+	service, userID, nano := representativeChangeFixture(t)
+	if err := service.SetDefaultRepresentative(claimAccount); err != nil {
+		t.Fatal(err)
+	}
+	status, err := service.GetRepresentativeStatus(t.Context(), userID, claimAccount)
+	if err != nil {
+		t.Fatalf("GetRepresentativeStatus() error = %v", err)
+	}
+	if !status.Open || status.IsDefault || status.CurrentRepresentative != validTransferRecipient || status.DefaultRepresentative != claimAccount {
+		t.Errorf("representative status = %+v", status)
+	}
+	nano.info.RepresentativeBlock = claimAccount
+	status, err = service.GetRepresentativeStatus(t.Context(), userID, claimAccount)
+	if err != nil || !status.IsDefault {
+		t.Errorf("status for configured representative = %+v, %v", status, err)
+	}
+	if _, err := service.GetRepresentativeStatus(t.Context(), userID, validTransferRecipient); !errors.Is(err, ErrRepresentativeChangeAccountNotOwned) {
+		t.Errorf("unowned status error = %v", err)
+	}
+	nano.infoErr = &blockchain.RPCError{Message: "Account not found"}
+	status, err = service.GetRepresentativeStatus(t.Context(), userID, claimAccount)
+	if err != nil || status.Open || status.DefaultRepresentative != claimAccount {
+		t.Errorf("unopened account status = %+v, %v", status, err)
+	}
+}
+
 func TestPrepareRepresentativeChangeRejectsUnownedAndUnchangedRepresentative(t *testing.T) {
 	service, userID, _ := representativeChangeFixture(t)
 	if _, err := service.PrepareRepresentativeChange(t.Context(), userID, validTransferRecipient, claimAccount); err == nil || !strings.Contains(err.Error(), "does not belong") {

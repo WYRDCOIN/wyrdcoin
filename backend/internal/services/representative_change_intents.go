@@ -25,6 +25,49 @@ var (
 	ErrInvalidRepresentativeChangeSubmission = errors.New("invalid representative change ID, signature, or work")
 )
 
+// RepresentativeStatus describes the current representative and the configured
+// default, if the network has one.
+type RepresentativeStatus struct {
+	CurrentRepresentative string `json:"current_representative,omitempty"`
+	DefaultRepresentative string `json:"default_representative,omitempty"`
+	Open                  bool   `json:"open"`
+	IsDefault             bool   `json:"is_default"`
+}
+
+// GetRepresentativeStatus reports the signed-in user's current representative
+// and configured default without changing ledger state.
+func (s *TransferService) GetRepresentativeStatus(ctx context.Context, userID int64, account string) (*RepresentativeStatus, error) {
+	if err := s.validate(); err != nil {
+		return nil, err
+	}
+	user, err := s.getTransferUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(strings.TrimSpace(account), user.NanoAccount) {
+		return nil, ErrRepresentativeChangeAccountNotOwned
+	}
+	status := &RepresentativeStatus{DefaultRepresentative: s.defaultRepresentative}
+	info, err := s.blockchain.GetAccountInfo(ctx, user.NanoAccount, true)
+	if blockchain.IsUnopenedAccount(err) {
+		return status, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get representative status: %w", err)
+	}
+	if info == nil {
+		return nil, errors.New("Nano node returned no representative status")
+	}
+	current := strings.TrimSpace(info.RepresentativeBlock)
+	if err := blockchain.ValidateAccountAddress(current); err != nil {
+		return nil, fmt.Errorf("Nano node returned an invalid account representative: %w", err)
+	}
+	status.CurrentRepresentative = current
+	status.Open = true
+	status.IsDefault = status.DefaultRepresentative != "" && strings.EqualFold(current, status.DefaultRepresentative)
+	return status, nil
+}
+
 // RepresentativeChangeTemplate is the unsigned state block for changing one
 // account's representative. The client performs work and signs locally.
 type RepresentativeChangeTemplate struct {

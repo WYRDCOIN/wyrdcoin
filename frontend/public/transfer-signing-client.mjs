@@ -74,5 +74,6 @@ export function createWalletSigner(signal) {
     restore: (accountId, record) => request({operation: 'restore-session', accountId, record}, isUnlock),
     signClaim: (block, workRoot, review) => request({operation: 'session-claim', block, workRoot, review}, isSignature),
     signTransfer: (block, workRoot, review) => request({operation: 'session-transfer', block, workRoot, review}, isSignature),
+    signRepresentativeChange: (block, workRoot, review) => request({operation: 'session-representative-change', block, workRoot, review}, isSignature),
   };
 }

@@ -65,6 +65,12 @@ func (routeTransferOperations) SubmitPreparedTransfer(_ context.Context, userID 
 	}
 	return "transfer-hash", nil
 }
+func (routeTransferOperations) GetRepresentativeStatus(_ context.Context, userID int64, account string) (*services.RepresentativeStatus, error) {
+	if userID != 7 || account != "nano_route" {
+		return nil, errors.New("unexpected representative status request")
+	}
+	return &services.RepresentativeStatus{CurrentRepresentative: "current-rep", DefaultRepresentative: "default-rep", Open: true}, nil
+}
 func (routeTransferOperations) PrepareRepresentativeChange(_ context.Context, userID int64, account, representative string) (*services.RepresentativeChangeTemplate, error) {
 	if userID != 7 || account != "nano_route" || representative != "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3" {
 		return nil, errors.New("unexpected representative change preparation")
@@ -290,6 +296,11 @@ func TestTransferRoutesRequireAuthAndDispatch(t *testing.T) {
 	if unconfiguredRepresentative.Code != http.StatusServiceUnavailable {
 		t.Errorf("unconfigured representative change status = %d, want 503", unconfiguredRepresentative.Code)
 	}
+	unconfiguredStatus := httptest.NewRecorder()
+	SetupRoutesWithTransfers(nil, nil, nil, sessions, routeWalletUsers{}).ServeHTTP(unconfiguredStatus, httptest.NewRequest(http.MethodGet, "/wallet/nano_route/representative/status", nil))
+	if unconfiguredStatus.Code != http.StatusServiceUnavailable {
+		t.Errorf("unconfigured representative status = %d, want 503", unconfiguredStatus.Code)
+	}
 }
 
 func TestRepresentativeChangeRoutesRequireAuthAndDispatch(t *testing.T) {
@@ -301,16 +312,19 @@ func TestRepresentativeChangeRoutesRequireAuthAndDispatch(t *testing.T) {
 	mux := SetupRoutesWithTransfers(nil, nil, handlers.NewTransferHandler(routeTransferOperations{}), sessions, routeWalletUsers{})
 	preparePath := "/wallet/nano_route/representative/prepare"
 	submitPath := "/wallet/nano_route/representative"
-	for _, tc := range []struct{ path, body string }{
-		{preparePath, `{"representative":"wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"}`},
-		{submitPath, `{"change_id":"prepared-change","signature":"sig","work":"work"}`},
+	for _, tc := range []struct {
+		method, path, body string
+	}{
+		{http.MethodGet, "/wallet/nano_route/representative/status", ""},
+		{http.MethodPost, preparePath, `{"representative":"wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"}`},
+		{http.MethodPost, submitPath, `{"change_id":"prepared-change","signature":"sig","work":"work"}`},
 	} {
 		unauthorized := httptest.NewRecorder()
-		mux.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body)))
+		mux.ServeHTTP(unauthorized, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
 		if unauthorized.Code != http.StatusUnauthorized {
 			t.Errorf("%s unauthenticated status = %d, want 401", tc.path, unauthorized.Code)
 		}
-		request := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+		request := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 		request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: user.SessionToken})
 		response := httptest.NewRecorder()
 		mux.ServeHTTP(response, request)
