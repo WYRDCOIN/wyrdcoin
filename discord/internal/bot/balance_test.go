@@ -48,7 +48,7 @@ func TestBalanceCommandQueriesInvokingUser(t *testing.T) {
 	if res.Ephemeral {
 		t.Error("balance reply should be public")
 	}
-	want := "💰 **<@123456789>'s balance:** 1.00000000000000000000000000004 WYRD"
+	want := "**<@123456789>'s balance:** 1.00000000000000000000000000004 WYRD"
 	if res.Content != want {
 		t.Errorf("reply = %q, want %q", res.Content, want)
 	}
