@@ -134,6 +134,10 @@ func (c *SendCommand) Begin(ctx context.Context, inv Invocation) (*DeferredExecu
 	if err != nil {
 		return private(err.Error()), nil
 	}
+	recipientDisplay := fmt.Sprintf("`%s`", account)
+	if recipientID := userMentionSubmatch(recipientRaw); recipientID != "" {
+		recipientDisplay = fmt.Sprintf("<@%s>", recipientID)
+	}
 	if sender, lookupErr := c.client.ResolveAccount(ctx, inv.UserID); lookupErr == nil && sender.ID == account {
 		return private("That's your own account — you can't send to yourself. 🙃"), nil
 	} else if lookupErr != nil && !errors.Is(lookupErr, wyrdcoin.ErrUserNotFound) {
@@ -170,7 +174,7 @@ func (c *SendCommand) Begin(ctx context.Context, inv Invocation) (*DeferredExecu
 			}
 			switch status {
 			case "submitted":
-				return Response{Content: fmt.Sprintf("<@%s> sent **%s WYRD** to `%s`.", inv.UserID, amount, account)}, true, nil
+				return Response{Content: fmt.Sprintf("<@%s> sent **%s WYRD** to %s.", inv.UserID, amount, recipientDisplay)}, true, nil
 			case "rejected":
 				return Response{Content: "The wallet did not submit this send. You can review the details and try again if appropriate.", Ephemeral: true}, false, nil
 			case "timeout":

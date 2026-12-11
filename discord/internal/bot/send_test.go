@@ -108,8 +108,33 @@ func TestSendCommandBeginWaitsForBackendSubmissionStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !public || final.Ephemeral || !strings.Contains(final.Content, "submitted successfully") {
-		t.Errorf("final response/public = %+v/%v, want public submitted result", final, public)
+	if !public || final.Ephemeral || !strings.Contains(final.Content, "sent **2 WYRD** to `"+sendTestAccount+"`") {
+		t.Errorf("final response/public = %+v/%v, want public success with the account address", final, public)
+	}
+}
+
+func TestSendCommandSuccessMentionsMentionedRecipient(t *testing.T) {
+	const recipientID = "123456789012345678"
+	client := &fakeSendClient{
+		accounts: map[string]wyrdcoin.Account{recipientID: {ID: sendTestAccount}},
+		statuses: make(chan string, 1),
+	}
+	client.statuses <- "submitted"
+	execution, err := sendCommand(client, "https://wallet.example").Begin(context.Background(), sendInvocation(
+		Option{Name: "recipient", Value: "<@!" + recipientID + ">"}, Option{Name: "amount", Value: "2"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer execution.Cancel()
+	final, public, err := execution.Wait(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !public || final.Ephemeral || !strings.Contains(final.Content, "to <@"+recipientID+">.") {
+		t.Errorf("final response/public = %+v/%v, want success mentioning recipient <@%s>", final, public, recipientID)
+	}
+	if strings.Contains(final.Content, sendTestAccount) {
+		t.Errorf("success response should show the mentioned user instead of the address: %q", final.Content)
 	}
 }
 
