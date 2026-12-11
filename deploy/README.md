@@ -13,7 +13,7 @@ bundle=$(go run ./scripts/cmd/build-staging "$node_binary")
 go run ./scripts/cmd/upload-staging "$bundle"
 ```
 
-The build uses committed backend source, deployment files, and public assets from the parent checkout. It packages two images (node and combined wallet/frontend/backend). The bundle contains the Compose file, release tag, build metadata, images, and checksums; it does not include credentials or data. The upload verifies checksums on both ends, refuses to overwrite an existing release directory, and prints the new path. It does not run Docker or switch releases.
+The build uses committed backend source, deployment files, and public assets from the parent checkout. It packages three images (node, combined wallet/frontend/backend, and the Discord bot). The bundle contains the Compose file, release tag, build metadata, images, and checksums; it does not include credentials or data. The upload verifies checksums on both ends, refuses to overwrite an existing release directory, and prints the new path. It does not run Docker or switch releases.
 
 If key access is not set up, run `go run ./scripts/cmd/setup-nas-ssh` from a terminal. The upload uses `${WYRDCOIN_SSH_KEY}` unless `WYRDCOIN_SSH_KEY` is set. Use a trusted NAS host key, and load a passphrase-protected key into your agent first. Docker stays admin-only; don't loosen `docker.sock` permissions.
 
@@ -23,7 +23,7 @@ If key access is not set up, run `go run ./scripts/cmd/setup-nas-ssh` from a ter
 
 Before upgrading, keep the previous release directory (including its image archive) and check compatibility with its data formats. If a release changes the ledger or SQLite schema, stop the stack and back up both volumes together before upgrading. Restore that matching backup before rolling back an incompatible change; swapping containers does not undo data migrations.
 
-On the NAS, `~/wyrdcoin-staging-8da0eeb/.env` already contains staging OAuth credentials. Leave that file private (`600`) and reuse it across releases; the new `release.env` overrides only the tag. For a new installation, point `settings` below at a private env file of your own with `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and `DISCORD_REDIRECT_URI=http://localhost:18080/api/auth/callback`. Register that exact callback in the Discord Developer Portal. Never put credentials in the bundle or source tree.
+On the NAS, `~/wyrdcoin-staging-8da0eeb/.env` already contains staging OAuth credentials. Leave that file private (`600`) and reuse it across releases; the new `release.env` overrides only the tag. For a new installation, point `settings` below at a private env file of your own with `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI=http://localhost:18080/api/auth/callback`, and `DISCORD_BOT_TOKEN` (the token from the Discord Developer Portal). Keep it mode `600`; it is passed only at runtime and is never a Docker build argument or embedded in the image. The bot talks to the backend over loopback and needs no additional shared secret. Register that exact callback in the Discord Developer Portal. Never put credentials in the bundle or source tree.
 
 ```sh
 settings="$HOME/wyrdcoin-staging-8da0eeb/.env"
@@ -35,7 +35,7 @@ sha256sum -c SHA256SUMS &&
 curl -fsS http://127.0.0.1:18080/api/health
 ```
 
-Retry readiness after a few seconds if needed. Expect `{"status":"ok","database":"ok","node":"ok"}`. If it stays unhealthy, run `logs --tail=100` in place of `up -d --pull never`. The wallet's auth routes return `503` if OAuth hasn't been configured.
+Retry readiness after a few seconds if needed. Expect `{"status":"ok","database":"ok","node":"ok"}`. If it stays unhealthy, run `logs --tail=100` in place of `up -d --pull never`. The wallet's auth routes return `503` if OAuth hasn't been configured. The bot starts alongside the wallet and uses the configured Discord token; `WYRDCOIN_API_URL` is set internally to the local backend.
 
 From your workstation, keep this tunnel open and visit `http://localhost:18080` (use `localhost` to match the OAuth callback):
 
@@ -83,7 +83,7 @@ Limitations: one send per invocation, no batching or max-amount convenience, and
 
 ## Local beta network
 
-The same two images run a **beta** network locally: the network is selected at
+The node and wallet images run a **beta** network locally (the staging bundle also includes a Discord bot image): the network is selected at
 runtime, so `deploy/compose.beta.yaml` reuses the `wyrdcoin/staging-node` and
 `wyrdcoin/staging-wallet` images and only changes the node command line
 (`--network beta`, voting enabled) and the RPC port (beta default 55000).
@@ -93,10 +93,10 @@ keeps the staging listeners (wallet 18080, backend 18081, RPC 55000, all
 loopback-only), so stop any local staging stack before starting this one; the
 two cannot share ports.
 
-Build the images on the host with either Docker or rootless Podman (verified
+Build the node and wallet images on the host with either Docker or rootless Podman (verified
 with rootless Podman 6.x and podman-compose). From a checkout with the node
 built (`node/nano-node/nano_node`), assemble the build context and build both
-targets:
+targets. The Discord bot image is produced by the staging bundle builder along with the other images; its image tag is `wyrdcoin/staging-discord:<release>`.
 
 ```sh
 ctx=/tmp/wyrdcoin-ctx

@@ -28,6 +28,7 @@ var archivePaths = []string{
 	"deploy/nginx.conf",
 	"deploy/supervisord.conf",
 	"scripts",
+	"discord",
 }
 
 func main() {
@@ -186,6 +187,21 @@ func run() int {
 		return 1
 	}
 
+	discordBuild := exec.Command("go", "build", "-trimpath", "-o",
+		filepath.Join(context, "bin", "wyrdcoin-discord"), ".")
+	discordBuild.Dir = filepath.Join(source, "discord")
+	discordBuild.Stdout = os.Stderr
+	discordBuild.Stderr = os.Stderr
+	discordBuild.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH=amd64")
+	if err := discordBuild.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "Discord bot build failed.")
+		return exitStatus(err)
+	}
+	if err := os.Chmod(filepath.Join(context, "bin", "wyrdcoin-discord"), 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "Could not set the Discord bot mode: %v\n", err)
+		return 1
+	}
+
 	if err := installExecutable(nodeBinary, filepath.Join(context, "bin", "nano_node")); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -207,8 +223,8 @@ func run() int {
 	}
 
 	dockerfile := filepath.Join(repo, "deploy", "staging.Dockerfile")
-	images := make([]string, 0, 2)
-	for _, service := range []string{"node", "wallet"} {
+	images := make([]string, 0, 3)
+	for _, service := range []string{"node", "wallet", "discord"} {
 		image := fmt.Sprintf("wyrdcoin/staging-%s:%s", service, release)
 		build := exec.Command("docker", "build",
 			"--platform", "linux/amd64", "--target", service,
@@ -248,7 +264,7 @@ func run() int {
 	}
 
 	composeCheck := exec.Command("docker", "compose", "-f", filepath.Join(bundle, "compose.yaml"), "config", "-q")
-	composeCheck.Env = append(os.Environ(), "WYRDCOIN_RELEASE="+release)
+	composeCheck.Env = append(os.Environ(), "WYRDCOIN_RELEASE="+release, "DISCORD_BOT_TOKEN=compose-validation-placeholder")
 	composeCheck.Stderr = os.Stderr
 	if err := composeCheck.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "Compose configuration check failed.")

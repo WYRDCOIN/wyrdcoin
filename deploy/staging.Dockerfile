@@ -34,3 +34,13 @@ RUN chmod -R a+rX /opt/wyrdcoin/frontend \
     && chmod 0755 /usr/local/bin/wallet-entrypoint
 USER 10002:10002
 ENTRYPOINT ["/usr/local/bin/wallet-entrypoint"]
+
+# Discord gateway bot: no writable state or credentials are baked into the image.
+FROM debian:trixie-slim AS discord
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10003 --no-create-home --shell /usr/sbin/nologin wyrdcoin
+COPY --chown=10003:10003 bin/wyrdcoin-discord /usr/local/bin/wyrdcoin-discord
+USER 10003:10003
+ENTRYPOINT ["/usr/local/bin/wyrdcoin-discord"]

@@ -1,2 +1,1 @@
-- update deploy to include a docker image for the discord bot as well
-- configure the deploy env so that the server is at the domain wyrdcoin.beta and the discord bot is at wyrdcoin.bot
+- configure the deploy env so that the server is at the domain wyrdcoin.beta.pixellight.me and the discord bot is at wyrdcoin.bot.pixellight.me
