@@ -1,5 +1,6 @@
 // Command dev starts the full local development stack: the bundled dev node,
-// the Go backend, and NGINX in front of the wallet. It is the Go port of the
+// the Go backend, NGINX in front of the wallet, and the optional Discord bot.
+// It is the Go port of the
 // root dev.sh script; behavior (service checks, build step, supervision, and
 // exit statuses) mirrors the original.
 package main
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/wyrdcoin/scripts/internal/repodir"
@@ -50,6 +52,7 @@ func run() int {
 	}
 
 	backendDir := filepath.Join(root, "backend")
+	discordDir := filepath.Join(root, "discord")
 	buildBackend := filepath.Join(root, "build", "wyrdcoin-backend")
 	buildCmd := exec.Command("go", "build", "-o", buildBackend, ".")
 	buildCmd.Dir = backendDir
@@ -69,6 +72,22 @@ func run() int {
 
 	fmt.Println("Starting the dev node, backend, and wallet at http://localhost:8000")
 	fmt.Println("Press Ctrl-C to stop all services.")
+
+	var discordCmd *exec.Cmd
+	if hasDiscordToken(os.Getenv("DISCORD_BOT_TOKEN"), filepath.Join(discordDir, ".env")) {
+		buildDiscord := filepath.Join(root, "build", "wyrdcoin-discord")
+		cmd := exec.Command("go", "build", "-o", buildDiscord, ".")
+		cmd.Dir = discordDir
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return exitStatus(err)
+		}
+		discordCmd = exec.Command(buildDiscord)
+		discordCmd.Dir = discordDir
+		fmt.Println("Discord bot enabled (credentials loaded from environment or discord/.env).")
+	} else {
+		fmt.Fprintln(os.Stderr, "Skipping Discord bot: set DISCORD_BOT_TOKEN in the environment or discord/.env to enable local interactions.")
+	}
 
 	nodeCmd := exec.Command("./nano-node/nano_node",
 		"--enable_rpc", "--data_path", "./nano_data/dev", "--daemon",
@@ -90,6 +109,9 @@ func run() int {
 	nginxRun.Dir = root
 
 	services := []*exec.Cmd{nodeCmd, backendCmd, nginxRun}
+	if discordCmd != nil {
+		services = append(services, discordCmd)
+	}
 	procs := make([]*devService, 0, len(services))
 	first := make(chan *devService, len(services))
 	for _, service := range services {
@@ -178,6 +200,28 @@ func exitStatus(err error) int {
 		return exitErr.ExitCode()
 	}
 	return 1
+}
+
+// hasDiscordToken recognizes an explicitly provided process token or a non-empty
+// token assignment in the bot's optional dotenv file. The bot loads that file
+// itself from its working directory.
+func hasDiscordToken(envToken, envPath string) bool {
+	if strings.TrimSpace(envToken) != "" {
+		return true
+	}
+	data, err := os.ReadFile(envPath)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		line = strings.TrimPrefix(line, "export ")
+		key, value, ok := strings.Cut(line, "=")
+		if ok && strings.TrimSpace(key) == "DISCORD_BOT_TOKEN" && strings.Trim(strings.TrimSpace(value), `"'`) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func executable(path string) bool {

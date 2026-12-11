@@ -74,8 +74,10 @@ go run ./scripts/cmd/dev
 
 The launcher runs the dev node, Go backend, and NGINX together; open
 [http://localhost:8000](http://localhost:8000) and press Ctrl-C to stop them.
-The node data is kept in `node/nano_data/dev`; backend settings (including
-optional Discord credentials) are loaded from `backend/.env` when present.
+The node data is kept in `node/nano_data/dev`; backend settings are loaded from
+`backend/.env` when present. To also start the Discord bot, set
+`DISCORD_BOT_TOKEN` in the process environment or `discord/.env`; without a
+bot token, the launcher skips it and continues with the wallet services.
 
 To move funds out of the dev genesis account, use `scripts/cmd/dev-send`, which
 takes a recipient account ID and an amount in WYRD (1 WYRD = 10^30 raw units, up
