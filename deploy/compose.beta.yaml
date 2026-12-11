@@ -2,9 +2,9 @@
 # beta stack reuses the images built by scripts/cmd/build-staging: the network
 # is selected at runtime, so the same node and wallet images serve both the
 # dev staging and the beta stack. No real funds: beta is a disposable test
-# network with a fixed supply in its genesis account. Listeners are
-# loopback-only (wallet 18080, backend 18081, RPC 55000); node peering,
-# UPnP, and the bootstrap listener are disabled for a single-node test.
+# network with a fixed supply in its genesis account. Wallet (18080), backend
+# (18081), and RPC (55000) remain loopback-only. Beta P2P listens on TCP 54000;
+# route/allow only that port at the router and firewall. UPnP stays disabled.
 #
 # After starting the stack, load the beta genesis key so the node votes and
 # confirms its own blocks (see deploy/README.md):
@@ -26,7 +26,7 @@ services:
       - --config
       - rpc.enable=true
       - --config
-      - node.peering_port=0
+      - node.peering_port=54000
       - --config
       - node.enable_upnp=false
       - --config
@@ -39,10 +39,8 @@ services:
       - port=55000
       - --rpcconfig
       - enable_control=true
-      - --disable_reachout
-      - --disable_reachout_preconfigured
-      - --disable_tcp_realtime
-      - --disable_bootstrap_listener
+    environment:
+      NANO_DEFAULT_PEER: ${NANO_DEFAULT_PEER:-}
     volumes:
       - beta_ledger:/var/lib/wyrdcoin-node
   wallet:
@@ -71,7 +69,7 @@ services:
     environment:
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?set DISCORD_BOT_TOKEN in private settings}
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
-      WYRDCOIN_API_URL: https://wyrdcoin.beta.pixellight.me/api
+      WYRDCOIN_API_URL: http://127.0.0.1:18081
       WYRDCOIN_WEB_WALLET_URL: https://wyrdcoin.beta.pixellight.me
 volumes:
   beta_ledger:

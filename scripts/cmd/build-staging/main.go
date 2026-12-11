@@ -25,6 +25,7 @@ import (
 var archivePaths = []string{
 	"backend",
 	"frontend/public",
+	"deploy/compose.beta.yaml",
 	"deploy/nginx.conf",
 	"deploy/supervisord.conf",
 	"scripts",
@@ -246,6 +247,10 @@ func run() int {
 		fmt.Fprintf(os.Stderr, "Could not write compose.yaml: %v\n", err)
 		return 1
 	}
+	if err := copyFile(filepath.Join(source, "deploy", "compose.beta.yaml"), filepath.Join(bundle, "compose.beta.yaml"), 0o600); err != nil {
+		fmt.Fprintf(os.Stderr, "Could not copy compose.beta.yaml: %v\n", err)
+		return 1
+	}
 	if err := os.WriteFile(filepath.Join(bundle, "release.env"),
 		[]byte(fmt.Sprintf("WYRDCOIN_RELEASE=%s\nWYRDCOIN_NODE_RELEASE=%s\nWYRDCOIN_WALLET_RELEASE=%s\nWYRDCOIN_DISCORD_RELEASE=%s\n", release, release, release, release)), 0o600); err != nil {
 		fmt.Fprintf(os.Stderr, "Could not write release.env: %v\n", err)
@@ -263,12 +268,15 @@ func run() int {
 		return 1
 	}
 
-	composeCheck := exec.Command("docker", "compose", "-f", filepath.Join(bundle, "compose.yaml"), "config", "-q")
-	composeCheck.Env = append(os.Environ(), "WYRDCOIN_RELEASE="+release, "DISCORD_BOT_TOKEN=compose-validation-placeholder")
-	composeCheck.Stderr = os.Stderr
-	if err := composeCheck.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "Compose configuration check failed.")
-		return exitStatus(err)
+	composeCheckEnv := append(os.Environ(), "WYRDCOIN_RELEASE="+release, "DISCORD_BOT_TOKEN=compose-validation-placeholder")
+	for _, composeName := range []string{"compose.yaml", "compose.beta.yaml"} {
+		composeCheck := exec.Command("docker", "compose", "-f", filepath.Join(bundle, composeName), "config", "-q")
+		composeCheck.Env = composeCheckEnv
+		composeCheck.Stderr = os.Stderr
+		if err := composeCheck.Run(); err != nil {
+			fmt.Fprintf(os.Stderr, "Compose configuration check failed for %s.\n", composeName)
+			return exitStatus(err)
+		}
 	}
 
 	if err := saveImages(images, filepath.Join(bundle, "images.tar.gz")); err != nil {
@@ -276,7 +284,7 @@ func run() int {
 		return 1
 	}
 
-	sums := exec.Command("sha256sum", "images.tar.gz", "compose.yaml", "release.env", "BUILD_INFO")
+	sums := exec.Command("sha256sum", "images.tar.gz", "compose.yaml", "compose.beta.yaml", "release.env", "BUILD_INFO")
 	sums.Dir = bundle
 	sums.Stderr = os.Stderr
 	sumsOut, err := sums.StdoutPipe()

@@ -1,6 +1,6 @@
 # Private WYRDCOIN staging on the NAS
 
-This deploys a **dev ledger with public fixture keys** in two long-running containers: one node and one wallet container with the frontend (NGINX) and backend (Go) supervised together. Use disposable wallets and no real funds. The same images can run the **beta** network locally instead; see [Local beta network](#local-beta-network). The wallet's container listener is loopback-only (wallet `18080`; backend `18081` and RPC `24500` also remain loopback-only). For the public beta domain, see the [public HTTPS proxy template](nginx-public.conf). The host reverse proxy is operator-managed; do not proxy or forward the backend or RPC ports. Node peering and UPnP are disabled. See [the network launch checklist](../docs/NETWORK_FORK.md) for public launch prerequisites.
+This deploys a **dev ledger with public fixture keys** in two long-running containers: one node and one wallet container with the frontend (NGINX) and backend (Go) supervised together. Use disposable wallets and no real funds. The same images can run the **beta** network locally instead; see [Local beta network](#local-beta-network). The staging wallet listener is loopback-only (wallet `18080`; backend `18081` and RPC `24500` also remain loopback-only). For the public beta domain, see the [public HTTPS proxy template](nginx-public.conf). The host reverse proxy is operator-managed; do not proxy or forward the backend or RPC ports. Staging peering and UPnP are disabled; beta peers use TCP `54000` with manual firewall/forwarding. See [the network launch checklist](../docs/NETWORK_FORK.md) for public launch prerequisites.
 
 ## Build and upload
 
@@ -13,7 +13,7 @@ bundle=$(go run ./scripts/cmd/build-staging "$node_binary")
 go run ./scripts/cmd/upload-staging "$bundle"
 ```
 
-The build uses committed backend source, deployment files, and public assets from the parent checkout. It packages three images (node, combined wallet/frontend/backend, and the Discord bot). The bundle contains the Compose file, release tag, build metadata, images, and checksums; it does not include credentials or data. The upload verifies checksums on both ends, refuses to overwrite an existing release directory, and prints the new path. It does not run Docker or switch releases. Treat each archive as an immutable release unit: its image tags are tied to the recorded parent and node commits. Load only images from the selected release archive; do not rebuild or pull mutable tags when deploying.
+The build uses committed backend source, deployment files, and public assets from the parent checkout. It packages three images (node, combined wallet/frontend/backend, and the Discord bot). The bundle contains staging and beta Compose manifests, release tags, build metadata, images, and checksums; it does not include credentials or data. The upload verifies checksums on both ends, refuses to overwrite an existing release directory, and prints the new path. It does not run Docker or switch releases. Treat each archive as an immutable release unit: its image tags are tied to the recorded parent and node commits. Load only images from the selected release archive; do not rebuild or pull mutable tags when deploying.
 
 If key access is not set up, run `go run ./scripts/cmd/setup-nas-ssh` from a terminal. The upload uses `${WYRDCOIN_SSH_KEY}` unless `WYRDCOIN_SSH_KEY` is set. Use a trusted NAS host key, and load a passphrase-protected key into your agent first. Docker stays admin-only; don't loosen `docker.sock` permissions.
 
@@ -37,7 +37,22 @@ sha256sum -c SHA256SUMS &&
 curl -fsS http://127.0.0.1:18080/api/health
 ```
 
-### Updating one component
+### Deploying beta on the NAS
+
+Beta uses a separate Compose project and separate `beta_ledger`/`beta_wallet` volumes, but reuses the staging listener ports. Stop the old staging containers before starting beta; do not remove the staging volumes. From the uploaded release directory, verify and load its images, then use the beta manifest:
+
+```sh
+sha256sum -c SHA256SUMS
+sudo /usr/local/bin/docker load -i images.tar.gz
+settings="$HOME/wyrdcoin-staging-8da0eeb/.env" # private runtime settings; do not print or commit
+sudo /usr/local/bin/docker stop wyrdcoin-staging-backend-1 wyrdcoin-staging-web-1 wyrdcoin-staging-node-1
+sudo /usr/local/bin/docker compose -p wyrdcoin-beta -f compose.beta.yaml \
+  --env-file "$settings" --env-file release.env up -d --pull never
+```
+
+Check `/api/health` on loopback and the node `version` RPC before enabling public access. The beta node listens for peers on TCP 54000. Allow/forward only TCP 54000 at the router and NAS firewall; keep wallet 18080, backend 18081, and RPC 55000 private. Set `NANO_DEFAULT_PEER` in the private settings file only when connecting to a known beta peer. With no peer seed, the first node accepts inbound peers but cannot initiate connections to unknown nodes. Do not use `down -v`; beta data is separate and its genesis voting key must be loaded into a fresh beta ledger once.
+
+## Updating one component
 
 A release archive is the source of truth: verify its `SHA256SUMS`, load `images.tar.gz`, and use the accompanying `compose.yaml` and `release.env`. Keep the three service tags in `release.env` coherent unless intentionally testing a mixed release. To select one component from another loaded release, make a private env file containing exactly that component's override (do not edit the archived files). For example, from the selected base release directory:
 
@@ -106,7 +121,13 @@ Beta is a disposable test network with a fixed 100,000,000 WYRD supply in its
 genesis account; use it for end-to-end checks, never real funds. The wallet
 keeps the staging listeners (wallet 18080, backend 18081, RPC 55000, all
 loopback-only), so stop any local staging stack before starting this one; the
-two cannot share ports.
+two cannot share ports. Beta P2P listens on TCP 54000. To accept inbound
+peers, allow/forward TCP 54000 to the host in both the edge router and host
+firewall. Do not expose RPC 55000, backend 18081, or wallet listener 18080.
+The node enables normal peer reachout and bootstrap; set `NANO_DEFAULT_PEER`
+to a known beta peer address (optionally with `:54000`) when one is available.
+With no seed peer configured, it can accept incoming peers but cannot initiate
+connections to unknown nodes. UPnP remains disabled.
 
 Build the node and wallet images on the host with either Docker or rootless Podman (verified
 with rootless Podman 6.x and podman-compose). From a checkout with the node
