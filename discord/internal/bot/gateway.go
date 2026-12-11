@@ -48,17 +48,22 @@ type interactionData struct {
 
 // interaction is the subset of an INTERACTION_CREATE event the bot needs.
 type interaction struct {
-	ID            string           `json:"id"`
-	ApplicationID string           `json:"application_id"`
-	Token         string           `json:"token"`
-	User          *interactionUser `json:"user"`
-	GuildID       string           `json:"guild_id"`
-	Data          interactionData  `json:"data"`
+	ID            string             `json:"id"`
+	ApplicationID string             `json:"application_id"`
+	Token         string             `json:"token"`
+	User          *interactionUser   `json:"user"`
+	Member        *interactionMember `json:"member"`
+	GuildID       string             `json:"guild_id"`
+	Data          interactionData    `json:"data"`
 }
 
 type interactionUser struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
+}
+
+type interactionMember struct {
+	User *interactionUser `json:"user"`
 }
 
 // parseInteraction decodes an INTERACTION_CREATE payload. It is a function
@@ -76,9 +81,13 @@ func parseInteraction(payload []byte) (Invocation, error) {
 		GuildID:       in.GuildID,
 		CommandName:   in.Data.Name,
 	}
-	if in.User != nil {
-		inv.UserID = in.User.ID
-		inv.UserName = in.User.Username
+	user := in.User
+	if user == nil && in.Member != nil {
+		user = in.Member.User
+	}
+	if user != nil {
+		inv.UserID = user.ID
+		inv.UserName = user.Username
 	}
 	for _, opt := range in.Data.Options {
 		if opt.Type != 3 { // 3 = STRING

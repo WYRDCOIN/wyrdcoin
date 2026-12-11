@@ -104,6 +104,25 @@ func TestParseInteraction(t *testing.T) {
 	}
 }
 
+func TestParseGuildInteractionUsesMemberUser(t *testing.T) {
+	payload := []byte(`{
+		"id":"123",
+		"application_id":"456",
+		"token":"tok",
+		"guild_id":"789",
+		"member":{"user":{"id":"guild-user","username":"guildname"}},
+		"data":{"name":"balance"}
+	}`)
+
+	inv, err := parseInteraction(payload)
+	if err != nil {
+		t.Fatalf("parseInteraction: %v", err)
+	}
+	if inv.UserID != "guild-user" || inv.UserName != "guildname" {
+		t.Errorf("guild member user fields = %q, %q; want guild-user, guildname", inv.UserID, inv.UserName)
+	}
+}
+
 func TestParseInteractionInvalid(t *testing.T) {
 	if _, err := parseInteraction([]byte("not json")); err == nil {
 		t.Fatal("expected error for invalid payload")
