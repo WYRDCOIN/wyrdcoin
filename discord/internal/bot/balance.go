@@ -17,8 +17,7 @@ import (
 var rawUnitsPerWYRD = new(big.Int).Exp(big.NewInt(10), big.NewInt(30), nil)
 
 // BalanceCommand implements the `/balance` command: query the invoking
-// user's current WYRDCOIN balance. The reply is ephemeral, so only the
-// requesting user sees their own balance.
+// user's current WYRDCOIN balance and post the result publicly.
 type BalanceCommand struct {
 	client wyrdcoin.Client
 	log    *slog.Logger
@@ -39,7 +38,7 @@ func (*BalanceCommand) Name() string { return "balance" }
 func (*BalanceCommand) Description() string { return "Check your WYRD balance" }
 
 // Execute handles one invocation by asking the backend for the invoking
-// user's confirmed balance and replying ephemerally with the amounts.
+// user's confirmed total and replying publicly with a mention of that user.
 func (c *BalanceCommand) Execute(ctx context.Context, inv Invocation) (Response, error) {
 	c.log.Info("balance command invoked", "user_id", inv.UserID, "guild_id", inv.GuildID)
 
@@ -55,33 +54,22 @@ func (c *BalanceCommand) Execute(ctx context.Context, inv Invocation) (Response,
 		return Response{}, err
 	}
 
-	content, err := formatBalanceMessage(balance)
+	content, err := formatBalanceMessage(balance, inv.UserID)
 	if err != nil {
 		c.log.Error("malformed balance response", "user_id", inv.UserID, "error", err)
 		return Response{}, err
 	}
-	return Response{Content: content, Ephemeral: true}, nil
+	return Response{Content: content}, nil
 }
 
-// formatBalanceMessage renders the balance snapshot for the reply.
-func formatBalanceMessage(b wyrdcoin.UserBalance) (string, error) {
-	balance, err := formatWYRD(b.Balance)
-	if err != nil {
-		return "", err
-	}
-	incoming, err := formatWYRD(b.Incoming)
-	if err != nil {
-		return "", err
-	}
+// formatBalanceMessage renders only the total balance and identifies whose
+// balance it is with a Discord mention.
+func formatBalanceMessage(b wyrdcoin.UserBalance, userID string) (string, error) {
 	total, err := formatWYRD(b.Total)
 	if err != nil {
 		return "", err
 	}
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "💰 **Balance:** %s", balance)
-	fmt.Fprintf(&sb, "\n📥 **Unclaimed incoming:** %s", incoming)
-	fmt.Fprintf(&sb, "\n🏦 **Total:** %s", total)
-	return sb.String(), nil
+	return fmt.Sprintf("**<@%s>'s balance:** %s", userID, total), nil
 }
 
 // formatWYRD converts a raw-unit decimal string to a WYRD amount with up to

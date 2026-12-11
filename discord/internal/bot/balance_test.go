@@ -45,13 +45,15 @@ func TestBalanceCommandQueriesInvokingUser(t *testing.T) {
 	if client.gotID != "123456789" || client.calls != 1 {
 		t.Fatalf("client queried %q %d time(s), want 123456789 once", client.gotID, client.calls)
 	}
-	if !res.Ephemeral {
-		t.Error("balance reply should be ephemeral so only the requester sees it")
+	if res.Ephemeral {
+		t.Error("balance reply should be public")
 	}
-	for _, want := range []string{"1 WYRD", "0.00000000000000000000000000004 WYRD", "1.00000000000000000000000000004 WYRD"} {
-		if !strings.Contains(res.Content, want) {
-			t.Errorf("reply = %q, want it to contain %q", res.Content, want)
-		}
+	want := "💰 **<@123456789>'s balance:** 1.00000000000000000000000000004 WYRD"
+	if res.Content != want {
+		t.Errorf("reply = %q, want %q", res.Content, want)
+	}
+	if strings.Contains(res.Content, "Unclaimed incoming") || strings.Contains(res.Content, "Balance:** 1 WYRD") {
+		t.Errorf("reply = %q, should show only the total", res.Content)
 	}
 }
 
@@ -62,7 +64,7 @@ func TestBalanceCommandUnregisteredUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !res.Ephemeral || !strings.Contains(res.Content, "don't have a WYRDCOIN account") {
-		t.Errorf("reply = %+v, want an ephemeral not-registered message", res)
+		t.Errorf("reply = %+v, want a private not-registered message", res)
 	}
 }
 

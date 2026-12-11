@@ -5,9 +5,9 @@ registers slash commands, and dispatches interactions.
 
 Capabilities (see `docs/TASKS.md`):
 
-1. `/balance` — query the invoking user's WYRD balance via the backend's
-   public Discord-ID-keyed balance endpoint. The reply is ephemeral, so
-   only the requesting user sees their own balance. Balances are public
+1. `/balance` — query the invoking user's total WYRD balance via the backend's
+   public Discord-ID-keyed balance endpoint. The public reply mentions whose
+   balance it is and shows only the total. Balances are public
    ledger data (see `docs/BALANCE_PRIVACY.md`), so no bot secret is
    required; abuse is bounded by the backend's per-IP `/api/` rate limit.
 2. `/send <recipient> <amount>` — start a send to another user by handing
