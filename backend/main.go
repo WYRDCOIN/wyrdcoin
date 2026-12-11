@@ -97,6 +97,9 @@ func NewApplication() (*Application, error) {
 	if err != nil {
 		return nil, apperrors.Wrap("failed to initialize transfer service", http.StatusInternalServerError, err)
 	}
+	if err := transferService.SetDefaultRepresentative(cfg.Nano.DefaultRepresentative); err != nil {
+		return nil, apperrors.Wrap("invalid default representative", http.StatusInternalServerError, err)
+	}
 	sessions, err := auth.NewSQLiteSessionStore(app.db.Connection().DB())
 	if err != nil {
 		return nil, apperrors.Wrap("failed to initialize auth sessions", http.StatusInternalServerError, err)

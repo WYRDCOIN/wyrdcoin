@@ -67,8 +67,12 @@ func (s *TransferService) PrepareClaim(ctx context.Context, userID int64, accoun
 		return nil, err
 	}
 
-	// On the first claim the wallet represents itself until changed explicitly.
+	// Opening claims use the configured network representative when present;
+	// otherwise preserve the existing self-representative default.
 	previous, representative, root, balance := zeroPrevious, account, strings.ToUpper(hex.EncodeToString(key)), "0"
+	if s.defaultRepresentative != "" {
+		representative = s.defaultRepresentative
+	}
 	info, err := s.blockchain.GetAccountInfo(ctx, account, true)
 	switch {
 	case blockchain.IsUnopenedAccount(err):

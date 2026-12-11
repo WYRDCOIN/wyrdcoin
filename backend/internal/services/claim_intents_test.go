@@ -40,11 +40,16 @@ func TestPrepareClaim(t *testing.T) {
 	for _, tt := range []struct {
 		name, amount, previous, rep, root, next string
 		accountErr                              error
+		defaultRepresentative                   string
 	}{
-		{"first claim", "40", zeroPrevious, claimAccount, claimPublicKey, "40", &blockchain.RPCError{Message: "Account not found"}},
-		{"subsequent claim", "9007199254740993", frontier, validTransferRecipient, frontier, "9007199254741033", nil},
+		{"first claim defaults to self", "40", zeroPrevious, claimAccount, claimPublicKey, "40", &blockchain.RPCError{Message: "Account not found"}, ""},
+		{"first claim uses configured representative", "40", zeroPrevious, validTransferRecipient, claimPublicKey, "40", &blockchain.RPCError{Message: "Account not found"}, validTransferRecipient},
+		{"subsequent claim preserves representative", "9007199254740993", frontier, validTransferRecipient, frontier, "9007199254741033", nil, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			if err := service.SetDefaultRepresentative(tt.defaultRepresentative); err != nil {
+				t.Fatal(err)
+			}
 			nano.infoErr, ledger.amount = tt.accountErr, tt.amount
 			reference := strings.Repeat("ab", 32)
 			prepared, err := service.PrepareClaim(ctx, user.ID, claimAccount, reference)

@@ -31,11 +31,14 @@ for (const [index, fixture] of claimFixtures.entries()) {
   });
 }
 
-test('a first claim must start from zero with the recipient as representative', () => {
+test('a first claim can use a configured representative but must open from zero', () => {
   const fixture = claimFixtures[0];
   const {block, root} = fixture;
   const review = reviewOf(fixture);
   assert.throws(() => validateClaimTemplate({...block, balance: '41'}, root, {...review, balance: '1'}));
+
   const representative = transferReview.recipient;
-  assert.throws(() => validateClaimTemplate({...block, representative}, root, {...review, representative}));
+  assert.doesNotThrow(() => validateClaimTemplate({...block, representative}, root, {...review, representative}));
+  assert.throws(() => validateClaimTemplate({...block, representative: 'not-an-account'}, root,
+    {...review, representative: 'not-an-account'}), {code: 'invalid-template'});
 });

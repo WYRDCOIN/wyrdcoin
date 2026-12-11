@@ -59,6 +59,7 @@ services:
       SERVER_PORT: '18081'
       DATABASE_DSN: /var/lib/wyrdcoin-wallet/data/wallet.db
       NANO_RPC_URL: http://127.0.0.1:55000
+      NANO_DEFAULT_REPRESENTATIVE: ${NANO_DEFAULT_REPRESENTATIVE:-wyrd_377dnsahyabt9k1jqc4pkdm5w6yy4fhx833qdhnaxhx1y6t7k98afuymtsd9}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
       DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI:-https://wyrdcoin.beta.pixellight.me/api/auth/callback}

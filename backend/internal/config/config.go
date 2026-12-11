@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
+
+	"github.com/wyrdcoin/backend/internal/blockchain"
 )
 
 // Config holds all application configuration.
@@ -25,8 +27,9 @@ type Config struct {
 
 	// Nano blockchain RPC configuration
 	Nano struct {
-		RPCURL             string
-		BlockConfirmations int
+		RPCURL                string
+		BlockConfirmations    int
+		DefaultRepresentative string
 	}
 
 	// Discord OAuth configuration
@@ -64,8 +67,9 @@ func DefaultConfig() *Config {
 			DSN: "wyrdcoin.db",
 		},
 		Nano: struct {
-			RPCURL             string
-			BlockConfirmations int
+			RPCURL                string
+			BlockConfirmations    int
+			DefaultRepresentative string
 		}{
 			RPCURL:             "http://localhost:7076",
 			BlockConfirmations: 1,
@@ -135,6 +139,7 @@ func LoadConfigFrom(envFile string) (*Config, error) {
 
 	config.Nano.RPCURL = getEnv("NANO_RPC_URL", config.Nano.RPCURL)
 	config.Nano.BlockConfirmations = getEnvInt("NANO_BLOCK_CONFIRMATIONS", config.Nano.BlockConfirmations)
+	config.Nano.DefaultRepresentative = strings.TrimSpace(getEnv("NANO_DEFAULT_REPRESENTATIVE", config.Nano.DefaultRepresentative))
 
 	config.Discord.ClientID = getEnv("DISCORD_CLIENT_ID", config.Discord.ClientID)
 	config.Discord.ClientSecret = getEnv("DISCORD_CLIENT_SECRET", config.Discord.ClientSecret)
@@ -163,6 +168,11 @@ func (c *Config) Validate() error {
 
 	if c.Nano.RPCURL == "" {
 		return fmt.Errorf("Nano RPC URL cannot be empty")
+	}
+	if c.Nano.DefaultRepresentative != "" {
+		if err := blockchain.ValidateAccountAddress(c.Nano.DefaultRepresentative); err != nil {
+			return fmt.Errorf("invalid NANO_DEFAULT_REPRESENTATIVE: %w", err)
+		}
 	}
 
 	if c.Discord.ClientID != "" {

@@ -49,16 +49,30 @@ type LiveNotifier interface {
 
 // TransferService validates and submits signed Nano transfers for a user.
 type TransferService struct {
-	users        TransferUserStore
-	transactions TransferStore
-	blockchain   NanoTransferClient
-	liveNotifier LiveNotifier
+	users                 TransferUserStore
+	transactions          TransferStore
+	blockchain            NanoTransferClient
+	liveNotifier          LiveNotifier
+	defaultRepresentative string
 }
 
 // SetLiveNotifier attaches an optional live-update notifier. Passing nil
 // disables notifications.
 func (s *TransferService) SetLiveNotifier(notifier LiveNotifier) {
 	s.liveNotifier = notifier
+}
+
+// SetDefaultRepresentative selects the representative used when a claim opens
+// a new account. Existing accounts always keep their on-ledger representative.
+func (s *TransferService) SetDefaultRepresentative(account string) error {
+	account = strings.TrimSpace(account)
+	if account != "" {
+		if err := blockchain.ValidateAccountAddress(account); err != nil {
+			return fmt.Errorf("invalid default representative: %w", err)
+		}
+	}
+	s.defaultRepresentative = account
+	return nil
 }
 
 // notifyLive asks the live notifier to refresh the user's live state, if one

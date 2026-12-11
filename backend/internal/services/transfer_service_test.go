@@ -96,6 +96,22 @@ func newTransferServiceFixture(t *testing.T) (*TransferService, models.User, *tr
 	return service, user, nano, store
 }
 
+func TestSetDefaultRepresentative(t *testing.T) {
+	service := &TransferService{}
+	if err := service.SetDefaultRepresentative(validTransferRecipient); err != nil {
+		t.Fatal(err)
+	}
+	if service.defaultRepresentative != validTransferRecipient {
+		t.Fatalf("defaultRepresentative = %q, want %q", service.defaultRepresentative, validTransferRecipient)
+	}
+	if err := service.SetDefaultRepresentative("not-an-account"); err == nil {
+		t.Fatal("invalid representative accepted")
+	}
+	if service.defaultRepresentative != validTransferRecipient {
+		t.Fatalf("invalid update changed defaultRepresentative to %q", service.defaultRepresentative)
+	}
+}
+
 func TestTransferServiceValidateTransfer(t *testing.T) {
 	service, user, nano, _ := newTransferServiceFixture(t)
 	request := TransferRequest{Recipient: validTransferRecipient, Amount: "40"}

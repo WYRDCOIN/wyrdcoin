@@ -147,7 +147,7 @@ function claimHash(block, workRoot, {accountId, reference, amount, balance, prev
   }
   const opening = previous === ZERO_PREVIOUS;
   const expectedRoot = opening ? toHex(publicKey) : previous.toUpperCase();
-  if (workRoot.toUpperCase() !== expectedRoot || (opening && (currentBalance !== 0n || representative !== accountId))) {
+  if (workRoot.toUpperCase() !== expectedRoot || (opening && currentBalance !== 0n)) {
     throw new TransferSigningError('invalid-template', 'Invalid claim work root or opening state.');
   }
   return stateBlockHash(block, nextBalance, fromHex(block.link));

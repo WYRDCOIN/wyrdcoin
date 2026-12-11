@@ -12,7 +12,7 @@ var envKeys = []string{
 	"APP_NAME", "APP_ENV", "APP_ENV_FILE",
 	"SERVER_HOST", "SERVER_PORT",
 	"DATABASE_DSN",
-	"NANO_RPC_URL", "NANO_BLOCK_CONFIRMATIONS",
+	"NANO_RPC_URL", "NANO_BLOCK_CONFIRMATIONS", "NANO_DEFAULT_REPRESENTATIVE",
 	"DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_REDIRECT_URI",
 	"LOG_LEVEL", "LOG_FILE", "LOG_CONSOLE",
 }
@@ -117,6 +117,9 @@ func TestDefaultConfig(t *testing.T) {
 	if c.Nano.BlockConfirmations != 1 {
 		t.Errorf("Nano.BlockConfirmations = %d, want %d", c.Nano.BlockConfirmations, 1)
 	}
+	if c.Nano.DefaultRepresentative != "" {
+		t.Errorf("Nano.DefaultRepresentative = %q, want empty", c.Nano.DefaultRepresentative)
+	}
 	if c.Logging.Level != "info" {
 		t.Errorf("Logging.Level = %q, want %q", c.Logging.Level, "info")
 	}
@@ -164,6 +167,7 @@ func TestLoadConfigFromEnvVars(t *testing.T) {
 	t.Setenv("DATABASE_DSN", "staging.db")
 	t.Setenv("NANO_RPC_URL", "http://nano:7076")
 	t.Setenv("NANO_BLOCK_CONFIRMATIONS", "5")
+	t.Setenv("NANO_DEFAULT_REPRESENTATIVE", " wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3 ")
 	t.Setenv("DISCORD_CLIENT_ID", "cid")
 	t.Setenv("DISCORD_CLIENT_SECRET", "csecret")
 	t.Setenv("DISCORD_REDIRECT_URI", "https://example.com/callback")
@@ -185,6 +189,7 @@ func TestLoadConfigFromEnvVars(t *testing.T) {
 		{"Database.DSN", c.Database.DSN, "staging.db"},
 		{"Nano.RPCURL", c.Nano.RPCURL, "http://nano:7076"},
 		{"Nano.BlockConfirmations", c.Nano.BlockConfirmations, 5},
+		{"Nano.DefaultRepresentative", c.Nano.DefaultRepresentative, "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"},
 		{"Discord.ClientID", c.Discord.ClientID, "cid"},
 		{"Discord.ClientSecret", c.Discord.ClientSecret, "csecret"},
 		{"Discord.RedirectURI", c.Discord.RedirectURI, "https://example.com/callback"},
@@ -344,7 +349,7 @@ func TestLoadConfigUsesDefaultEnvFile(t *testing.T) {
 func TestLoadConfigUsesSelectedEnvFile(t *testing.T) {
 	clearEnv(t)
 
-	profile := writeEnvFile(t, "APP_ENV=beta\nNANO_RPC_URL=http://[::1]:55000\nDATABASE_DSN=wyrd-beta.db\n")
+	profile := writeEnvFile(t, "APP_ENV=beta\nNANO_RPC_URL=http://[::1]:55000\nDATABASE_DSN=wyrd-beta.db\nNANO_DEFAULT_REPRESENTATIVE=wyrd_377dnsahyabt9k1jqc4pkdm5w6yy4fhx833qdhnaxhx1y6t7k98afuymtsd9\n")
 	t.Setenv("APP_ENV_FILE", profile)
 
 	c, err := LoadConfig()
@@ -359,6 +364,9 @@ func TestLoadConfigUsesSelectedEnvFile(t *testing.T) {
 	}
 	if c.Database.DSN != "wyrd-beta.db" {
 		t.Errorf("Database.DSN = %q, want wyrd-beta.db", c.Database.DSN)
+	}
+	if c.Nano.DefaultRepresentative != "wyrd_377dnsahyabt9k1jqc4pkdm5w6yy4fhx833qdhnaxhx1y6t7k98afuymtsd9" {
+		t.Errorf("Nano.DefaultRepresentative = %q, want beta genesis representative", c.Nano.DefaultRepresentative)
 	}
 }
 
@@ -488,6 +496,11 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "empty Nano RPC URL",
 			mutate:  func(c *Config) { c.Nano.RPCURL = "" },
+			wantErr: true,
+		},
+		{
+			name:    "invalid default representative",
+			mutate:  func(c *Config) { c.Nano.DefaultRepresentative = "not-an-account" },
 			wantErr: true,
 		},
 		{
