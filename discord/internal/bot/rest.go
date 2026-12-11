@@ -115,36 +115,18 @@ func (c *restClient) fetchGatewayURL(ctx context.Context) (string, error) {
 	return out.URL, nil
 }
 
-// respondToInteraction posts a message response to an interaction using
-// the interaction's token.
+// respondToInteraction acknowledges an interaction with a type-4 callback.
+// Posting a webhook message does not acknowledge the initial interaction and
+// causes Discord to show “The application did not respond”.
 func (c *restClient) respondToInteraction(ctx context.Context, inv Invocation, res Response) error {
-	body := map[string]any{"content": res.Content}
+	data := map[string]any{"content": res.Content}
 	if res.Ephemeral {
 		// Discord message flag 64 = EPHEMERAL.
-		body["flags"] = 64
+		data["flags"] = 64
 	}
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return err
-	}
-
-	url := fmt.Sprintf("%s/webhooks/%s/%s/messages", restBaseURL, inv.AppID, inv.Token)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bot "+c.token)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return apiError("POST interaction response", resp)
-	}
-	return nil
+	return c.interactionRequest(ctx, http.MethodPost,
+		fmt.Sprintf("%s/interactions/%s/%s/callback", restBaseURL, inv.InteractionID, inv.Token),
+		map[string]any{"type": 4, "data": data}, "respond to interaction")
 }
 
 func (c *restClient) deferInteraction(ctx context.Context, inv Invocation) error {
