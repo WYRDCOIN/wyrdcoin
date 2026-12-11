@@ -30,16 +30,21 @@ var (
 // fakeClient answers the RPC actions the send flow uses and records every
 // action it receives.
 type fakeClient struct {
-	responses map[string]map[string]any
-	calls     []string
-	blockKeys []string
+	responses      map[string]map[string]any
+	calls          []string
+	blockKeys      []string
+	genesisAccount string
 }
 
 func newFakeClient(balance string) *fakeClient {
-	return &fakeClient{responses: map[string]map[string]any{
+	return newFakeClientForNetwork(balance, "dev", GenesisHash, devsend.GenesisAccount)
+}
+
+func newFakeClientForNetwork(balance, network, genesisHash, genesisAccount string) *fakeClient {
+	return &fakeClient{genesisAccount: genesisAccount, responses: map[string]map[string]any{
 		"version": {
-			"network":            "dev",
-			"network_identifier": GenesisHash,
+			"network":            network,
+			"network_identifier": genesisHash,
 		},
 		"validate_account_number": {"valid": "1"},
 		"account_info": {
@@ -65,7 +70,7 @@ func (c *fakeClient) RPC(action string, fields map[string]any) (map[string]any, 
 		return map[string]any{
 			"hash": testBlockHash,
 			"block": map[string]any{
-				"account":         devsend.GenesisAccount,
+				"account":         c.genesisAccount,
 				"previous":        testFrontier,
 				"representative":  testRep,
 				"balance":         balance,
@@ -144,6 +149,10 @@ func TestParseRPCURL(t *testing.T) {
 	if _, _, err := ParseRPCURL("http://localhost:1234"); err != nil {
 		t.Errorf("ParseRPCURL(localhost) returned error: %v", err)
 	}
+	host, port, err = ParseNetworkRPCURL("http://127.0.0.1", "beta")
+	if err != nil || host != "127.0.0.1" || port != BetaDefaultRPCPort {
+		t.Errorf("ParseNetworkRPCURL(beta) = %s, %d, %v", host, port, err)
+	}
 	for _, raw := range []string{
 		"https://127.0.0.1:24500",
 		"http://10.0.0.5:24500",
@@ -159,6 +168,24 @@ func TestParseRPCURL(t *testing.T) {
 		if _, _, err := ParseRPCURL(raw); err == nil {
 			t.Errorf("ParseRPCURL(%q) accepted an unsafe endpoint", raw)
 		}
+	}
+}
+
+func TestLoadBetaPrivateKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "genesis_beta_keypair.json")
+	content := `{"private_key":"` + testBetaKey + `","account":"` + BetaGenesisAccount + `"}`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key, err := LoadBetaPrivateKey(path)
+	if err != nil || key != testBetaKey {
+		t.Fatalf("LoadBetaPrivateKey() = %q, %v", key, err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadBetaPrivateKey(path); err == nil {
+		t.Fatal("LoadBetaPrivateKey accepted a group-readable keypair")
 	}
 }
 
@@ -242,6 +269,29 @@ func TestSendHappyPath(t *testing.T) {
 	}
 }
 
+func TestSendBetaHappyPath(t *testing.T) {
+	client := newFakeClientForNetwork("100000000000000000000000000000000000000", "beta", BetaGenesisHash, BetaGenesisAccount)
+	var stdout bytes.Buffer
+	hash, err := Send(client, Request{
+		Network:    "beta",
+		RPCURL:     "http://127.0.0.1:55000",
+		Target:     testTarget,
+		Amount:     oneWYRD(),
+		AmountText: "1",
+		Key:        testBetaKey,
+		AssumeYes:  true,
+	}, strings.NewReader(""), &stdout)
+	if err != nil {
+		t.Fatalf("Send(beta) returned error: %v", err)
+	}
+	if hash != testBlockHash {
+		t.Errorf("Send(beta) returned hash %s, want %s", hash, testBlockHash)
+	}
+	if len(client.blockKeys) != 1 || client.blockKeys[0] != testBetaKey {
+		t.Errorf("beta block_create used key(s) %v", client.blockKeys)
+	}
+}
+
 func TestSendConfirmation(t *testing.T) {
 	// Wrong confirmation aborts before any block is created.
 	client := newFakeClient("340282366920938463463374607431768211455")
@@ -299,6 +349,17 @@ func TestSendRefusesWrongNetwork(t *testing.T) {
 	}
 	if client.saw("block_create") {
 		t.Error("Send created a block on the wrong network")
+	}
+}
+
+func TestSendBetaRefusesWrongGenesisHash(t *testing.T) {
+	client := newFakeClientForNetwork("100000000000000000000000000000000000000", "beta", GenesisHash, BetaGenesisAccount)
+	_, err := Send(client, Request{Network: "beta", Target: testTarget, Amount: oneWYRD(), Key: testBetaKey, AssumeYes: true}, strings.NewReader(""), &bytes.Buffer{})
+	if err == nil {
+		t.Fatal("Send accepted beta with a non-beta genesis hash")
+	}
+	if client.saw("block_create") {
+		t.Error("Send created a block on beta with the wrong genesis hash")
 	}
 }
 

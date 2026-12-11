@@ -74,13 +74,13 @@ ssh -i ${WYRDCOIN_SSH_KEY} -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
   -N -L 127.0.0.1:18080:127.0.0.1:18080 ${WYRDCOIN_NAS_USER}@${WYRDCOIN_NAS_HOST}
 ```
 
-On the NAS, SSH forwarding can stay disabled globally; the staging account needs local forwarding with `PermitOpen 127.0.0.1:18080`. After an upgrade, check Discord sign-in and send/receive between disposable staging wallets.
+On the NAS, SSH forwarding can stay disabled globally; restrict local forwarding to the required loopback destinations. Include `127.0.0.1:18080` for the wallet and `127.0.0.1:55000` for beta RPC (and `127.0.0.1:24500` only if dev staging RPC is needed). After an upgrade, check Discord sign-in and send/receive between disposable wallets.
 
 ## Bootstrap funds
 
-The staging ledger starts with its whole supply in the genesis account. To fund a disposable wallet, use `scripts/cmd/staging-send`: it connects to the staging node's loopback RPC through an SSH tunnel, verifies the deployment identity and the supplied key before signing anything, and transfers an exact WYRD amount from the genesis account to the recipient.
+Use `scripts/cmd/staging-send` to fund a disposable wallet from either the dev staging genesis account or the beta genesis account. It connects only to loopback RPC (use an SSH tunnel remotely), verifies the network name and exact genesis hash, validates that the supplied key controls that network's genesis account, and asks you to confirm the recipient and amount before signing.
 
-The genesis private key is a public fixture of the dev network, but still handle it as a credential: never pass it as a command-line argument, never commit it, and keep it in a mode-`600` key file or the `WYRD_GENESIS_PRIVATE_KEY` environment variable. The tool refuses key files that other users can read, never prints the key, and refuses any non-loopback RPC endpoint, any node that does not report the `dev` network with the bundled dev genesis hash, and any key that does not control the genesis account.
+The dev genesis key is a public fixture, but still handle it as a credential. The beta key is private and lives in `genesis_beta_keypair.json` (mode `600`, never commit it). The tool never accepts a key on the command line or prints it; it refuses key files readable by other users and any non-loopback RPC endpoint. The numbered steps below are for dev staging; the beta-specific tunnel and command follow them.
 
 1. Open a tunnel to the staging RPC. The NAS account needs local forwarding permission for port 24500 (`PermitOpen 127.0.0.1:24500`):
 
@@ -109,7 +109,19 @@ The genesis private key is a public fixture of the dev network, but still handle
 
    The command shows the RPC endpoint, network identity, genesis balance, recipient, and amount, then requires you to type `send` before anything is submitted (skip with `--yes` only in trusted automation). On success it prints the accepted block hash.
 
-Limitations: one send per invocation, no batching or max-amount convenience, and the balance check reflects the node's state at confirmation time. The bundled local dev stack and the staging deployment share the same dev network identity, so the endpoint and the confirmation prompt are the guard against sending to the wrong place — always check the RPC endpoint and amount the prompt shows.
+For beta, the same command selects the beta genesis and defaults to RPC port 55000. For the NAS, create a local tunnel and run it from the repository root:
+
+```sh
+ssh -i ${WYRDCOIN_SSH_KEY} -o IdentitiesOnly=yes \
+  -N -L 127.0.0.1:15500:127.0.0.1:55000 ${WYRDCOIN_NAS_USER}@${WYRDCOIN_NAS_HOST}
+# In another terminal:
+go run ./scripts/cmd/staging-send --network beta \
+  --rpc-url http://127.0.0.1:15500 "$RECIPIENT_ACCOUNT" 1
+```
+
+The beta command reads the mode-`600` `genesis_beta_keypair.json` from the repository root by default. Type `send` at the confirmation prompt only after verifying the beta network ID, genesis account, recipient, and amount. `--key-file` (raw hex only) or `WYRD_GENESIS_PRIVATE_KEY` can override the default key source. The SSH account must be permitted to forward to `127.0.0.1:55000`; do not publish that RPC port.
+
+Limitations: one send per invocation, no batching or max-amount convenience, and the balance check reflects the node's state at confirmation time. The endpoint and confirmation prompt are safeguards; always verify the network ID, RPC endpoint, recipient, and amount.
 
 ## Local beta network
 
@@ -171,10 +183,12 @@ go run ./scripts/cmd/generate-genesis load-key --network beta \
   --rpc-url http://127.0.0.1:55000
 ```
 
-The bundled send tools (`dev-send`, `staging-send`) refuse non-dev networks,
-so beta transactions must be submitted over the node RPC directly (the node
-signs and mines with `block_create` once the genesis key is loaded). Verify a
-send with `block_info` (`"confirmed": "true"`); funds sent to an account that
+The `dev-send` tool is restricted to the development network. For beta sends,
+use `staging-send --network beta`, which verifies the beta genesis identity and
+uses the protected beta keypair file to sign the send block locally and
+submit it over the private node RPC. Keep the genesis key loaded in the node
+wallet so the beta node can vote and confirm blocks. Verify a send with
+`block_info` (`"confirmed": "true"`); funds sent to an account that
 has not sent a block yet appear as a confirmed `receivable` in
 `account_balance`, which is how the backend wallet reads them.
 

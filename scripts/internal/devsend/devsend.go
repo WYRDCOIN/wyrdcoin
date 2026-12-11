@@ -1,7 +1,6 @@
-// Package devsend sends WYRD amounts from the bundled development network's
-// genesis account over the node's JSON-RPC interface. User-facing amounts are
-// WYRD decimal strings; they are converted to exact raw units before any RPC
-// call.
+// Package devsend provides verified WYRD sends from development or explicitly
+// selected private-network genesis accounts over node JSON-RPC. User-facing
+// amounts are converted to exact raw units before any signing or submission.
 package devsend
 
 import (
@@ -20,6 +19,9 @@ import (
 
 // GenesisAccount is the dev network genesis account that funds dev sends.
 const GenesisAccount = "wyrd_3is3ai76y7oiurtmsmrhkdj1994dumsqa4my4w6j3gkhy1mbhdri6s8haiaa"
+
+// GenesisHash is the dev network identity reported by node RPC version.
+const GenesisHash = "BDDE75CBFB1D2ED9503F2D2C3F55C917357B4DB42139928AEEB4F71F32A54622"
 
 const devKey = "184FBF7A757BF58B623ABD54122D51395BE7C099F440AC5A12CDF753A2DD6608"
 
@@ -171,13 +173,19 @@ func Send(client Client, target string, amount *big.Int) (string, error) {
 // account. key must be a 64-digit hexadecimal private key; account must match
 // the account the key controls. The key is never included in error messages.
 func SendWithKey(client Client, target string, amount *big.Int, key, account string) (string, error) {
+	return SendWithKeyForNetwork(client, target, amount, key, account, "dev", GenesisHash)
+}
+
+// SendWithKeyForNetwork sends from a supplied network's genesis account only
+// after verifying both the network name and exact genesis identifier.
+func SendWithKeyForNetwork(client Client, target string, amount *big.Int, key, account, network, genesisHash string) (string, error) {
 	if !ValidPrivateKey(key) {
 		return "", fmt.Errorf("genesis private key must be 64 hexadecimal characters")
 	}
 	if !accountRe.MatchString(account) {
 		return "", fmt.Errorf("genesis account ID is invalid")
 	}
-	if err := requireDevNode(client); err != nil {
+	if err := requireNetworkIdentity(client, network, genesisHash); err != nil {
 		return "", err
 	}
 	validated, err := client.RPC("validate_account_number", map[string]any{"account": target})
@@ -270,20 +278,25 @@ func SendWithKey(client Client, target string, amount *big.Int, key, account str
 	return expectedHash, nil
 }
 
-// requireDevNode refuses to send unless the node reports the "dev" network.
-func requireDevNode(client Client) error {
+// requireNetworkIdentity refuses to send unless the node reports both the
+// expected network name and the exact genesis block identifier.
+func requireNetworkIdentity(client Client, expectedNetwork, expectedHash string) error {
 	version, err := client.RPC("version", nil)
 	if err != nil {
 		return err
 	}
 	network, present := version["network"]
 	if !present {
-		return fmt.Errorf("refusing to send: expected local dev network, RPC reports %s", pythonRepr(nil))
+		return fmt.Errorf("refusing to send: expected %s network, RPC reports %s", expectedNetwork, pythonRepr(nil))
 	}
-	if text, ok := network.(string); ok && text == "dev" {
-		return nil
+	if text, ok := network.(string); !ok || text != expectedNetwork {
+		return fmt.Errorf("refusing to send: expected %s network, RPC reports %s", expectedNetwork, pythonRepr(network))
 	}
-	return fmt.Errorf("refusing to send: expected local dev network, RPC reports %s", pythonRepr(network))
+	identifier := getText(version, "network_identifier")
+	if !strings.EqualFold(identifier, expectedHash) {
+		return fmt.Errorf("refusing to send: unexpected %s network identifier %q", expectedNetwork, identifier)
+	}
+	return nil
 }
 
 // getText mirrors the Python original's dict.get(field, ""): missing keys and

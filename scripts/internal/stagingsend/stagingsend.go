@@ -1,12 +1,12 @@
-// Package stagingsend transfers funds from the staging deployment's genesis
-// account to a target account. It is meant for operators bootstrapping the
-// private NAS staging ledger, which is reachable only over a loopback SSH
-// tunnel; it never accepts a private key on the command line and never prints
-// one.
+// Package stagingsend transfers funds from the dev or beta genesis account to
+// a target account. It is meant for operators bootstrapping private ledgers,
+// reachable only over loopback RPC (normally through an SSH tunnel); it never
+// accepts a private key on the command line and never prints one.
 package stagingsend
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math/big"
@@ -22,15 +22,19 @@ import (
 	"github.com/wyrdcoin/scripts/internal/devsend"
 )
 
-// GenesisHash is the genesis block hash (RPC version.network_identifier) of
-// the bundled dev network the staging ledger runs on. Refusing any other
-// identifier keeps the tool from touching a different network that happens to
-// report a familiar name.
-const GenesisHash = "BDDE75CBFB1D2ED9503F2D2C3F55C917357B4DB42139928AEEB4F71F32A54622"
+// GenesisHash is the dev genesis block hash (RPC version.network_identifier).
+// Beta has a separate hard-coded identity and genesis account below.
+const GenesisHash = devsend.GenesisHash
 
-// DefaultRPCPort is the staging node RPC port on the NAS host loopback. The
-// operator reaches it through an SSH tunnel; it is never published.
+const (
+	BetaGenesisHash    = "5812D4BE635A93787B5EFCF02076B7F838A2FE52E803208AE212A1D0CE3545FF"
+	BetaGenesisAccount = "wyrd_377dnsahyabt9k1jqc4pkdm5w6yy4fhx833qdhnaxhx1y6t7k98afuymtsd9"
+)
+
+// DefaultRPCPort is the dev staging node RPC port on the NAS host loopback.
+// Beta uses its own port so the two deployments can never be confused.
 const DefaultRPCPort = 24500
+const BetaDefaultRPCPort = 55000
 
 // KeyEnvVar is the environment variable holding the genesis private key when
 // no --key-file is given.
@@ -42,6 +46,7 @@ const confirmationWord = "send"
 // exact raw units; AmountText is the original WYRD string, shown only to make
 // the confirmation prompt readable.
 type Request struct {
+	Network    string
 	RPCURL     string
 	Target     string
 	Amount     *big.Int
@@ -51,9 +56,23 @@ type Request struct {
 }
 
 // ParseRPCURL parses a node RPC endpoint and refuses anything that is not
-// plain HTTP on a loopback address. Staging RPC is loopback-only by design;
+// plain HTTP on a loopback address. Private network RPC must never be published;
 // connecting anywhere else means the operator is pointed at the wrong host.
 func ParseRPCURL(raw string) (host string, port int, err error) {
+	return parseRPCURL(raw, DefaultRPCPort)
+}
+
+// ParseNetworkRPCURL uses the default RPC port for the selected network while
+// retaining ParseRPCURL's loopback-only restrictions.
+func ParseNetworkRPCURL(raw, network string) (host string, port int, err error) {
+	identity, identityErr := networkIdentity(network)
+	if identityErr != nil {
+		return "", 0, identityErr
+	}
+	return parseRPCURL(raw, identity.port)
+}
+
+func parseRPCURL(raw string, defaultPort int) (host string, port int, err error) {
 	parsed, parseErr := url.Parse(raw)
 	if parseErr != nil || parsed.User != nil || parsed.Path != "" && parsed.Path != "/" ||
 		parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Opaque != "" {
@@ -71,7 +90,7 @@ func ParseRPCURL(raw string) (host string, port int, err error) {
 			return "", 0, fmt.Errorf("RPC URL host %q is not a loopback address; tunnel to the NAS instead of connecting directly", host)
 		}
 	}
-	port = DefaultRPCPort
+	port = defaultPort
 	if rawPort := parsed.Port(); rawPort != "" {
 		value, convErr := strconv.Atoi(rawPort)
 		if convErr != nil || value < 1 || value > 65535 {
@@ -96,6 +115,29 @@ func AccountFromPrivateKey(key string) (string, error) {
 		return "", pubErr
 	}
 	return accountFromPublicKey(publicKey), nil
+}
+
+// LoadBetaPrivateKey reads the private_key field from a beta keypair JSON file
+// that is readable only by its owner. It returns the key without printing it.
+func LoadBetaPrivateKey(keypairFile string) (string, error) {
+	info, err := os.Stat(keypairFile)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("beta keypair file %s is not a regular file", keypairFile)
+	}
+	if perm := info.Mode().Perm(); perm&0o077 != 0 {
+		return "", fmt.Errorf("beta keypair file %s is readable by other users; run chmod 600 %s", keypairFile, keypairFile)
+	}
+	data, err := os.ReadFile(keypairFile)
+	if err != nil {
+		return "", fmt.Errorf("cannot read beta keypair file %s", keypairFile)
+	}
+	var keypair struct {
+		PrivateKey string `json:"private_key"`
+	}
+	if err := json.Unmarshal(data, &keypair); err != nil || strings.TrimSpace(keypair.PrivateKey) == "" {
+		return "", fmt.Errorf("beta keypair file %s is invalid or missing private_key", keypairFile)
+	}
+	return strings.TrimSpace(keypair.PrivateKey), nil
 }
 
 // LoadPrivateKey reads the genesis private key from keyFile (a regular file
@@ -133,6 +175,10 @@ func LoadPrivateKey(env func(string) string, keyFile string) (string, error) {
 // asks the operator to confirm (unless AssumeYes), and then performs the
 // verified send. It returns the accepted block hash.
 func Send(client devsend.Client, req Request, stdin io.Reader, stdout io.Writer) (string, error) {
+	identity, err := networkIdentity(req.Network)
+	if err != nil {
+		return "", err
+	}
 	if !devsend.ValidPrivateKey(req.Key) {
 		return "", fmt.Errorf("genesis private key must be 64 hexadecimal characters")
 	}
@@ -149,12 +195,12 @@ func Send(client devsend.Client, req Request, stdin io.Reader, stdout io.Writer)
 		return "", err
 	}
 	network, _ := version["network"].(string)
-	if network != "dev" {
-		return "", fmt.Errorf("refusing to send: expected the dev staging ledger, RPC reports network %q", network)
+	if network != identity.name {
+		return "", fmt.Errorf("refusing to send: expected the %s network, RPC reports network %q", identity.name, network)
 	}
 	identifier, _ := version["network_identifier"].(string)
-	if !strings.EqualFold(identifier, GenesisHash) {
-		return "", fmt.Errorf("refusing to send: unexpected network identifier %q; expected the dev genesis hash %s", identifier, GenesisHash)
+	if !strings.EqualFold(identifier, identity.hash) {
+		return "", fmt.Errorf("refusing to send: unexpected network identifier %q; expected %s", identifier, identity.hash)
 	}
 
 	// Verify the operator-supplied key controls the genesis account before
@@ -163,8 +209,8 @@ func Send(client devsend.Client, req Request, stdin io.Reader, stdout io.Writer)
 	if err != nil {
 		return "", err
 	}
-	if account != devsend.GenesisAccount {
-		return "", fmt.Errorf("refusing to send: the supplied private key controls %s, not the genesis account %s", account, devsend.GenesisAccount)
+	if account != identity.account {
+		return "", fmt.Errorf("refusing to send: the supplied private key controls %s, not the %s genesis account %s", account, identity.name, identity.account)
 	}
 
 	validated, err := client.RPC("validate_account_number", map[string]any{"account": req.Target})
@@ -176,7 +222,7 @@ func Send(client devsend.Client, req Request, stdin io.Reader, stdout io.Writer)
 	}
 
 	info, err := client.RPC("account_info", map[string]any{
-		"account":        devsend.GenesisAccount,
+		"account":        identity.account,
 		"representative": "true",
 	})
 	if err != nil {
@@ -192,7 +238,7 @@ func Send(client devsend.Client, req Request, stdin io.Reader, stdout io.Writer)
 	}
 
 	if !req.AssumeYes {
-		fmt.Fprintf(stdout, "About to send from the genesis account on the staging deployment:\n"+
+		fmt.Fprintf(stdout, "About to send from the genesis account on the %s network:\n"+
 			"  RPC endpoint:        %s\n"+
 			"  network:             %s\n"+
 			"  network identifier:  %s\n"+
@@ -200,7 +246,7 @@ func Send(client devsend.Client, req Request, stdin io.Reader, stdout io.Writer)
 			"  genesis balance:     %s raw units\n"+
 			"  recipient:           %s\n"+
 			"  amount:              %s WYRD (%s raw units)\n",
-			req.RPCURL, network, identifier, devsend.GenesisAccount, balance, req.Target, req.AmountText, req.Amount)
+			network, req.RPCURL, network, identifier, identity.account, balance, req.Target, req.AmountText, req.Amount)
 		fmt.Fprintf(stdout, "Type %q to continue: ", confirmationWord)
 		reader := bufio.NewReader(stdin)
 		line, readErr := reader.ReadString('\n')
@@ -212,7 +258,24 @@ func Send(client devsend.Client, req Request, stdin io.Reader, stdout io.Writer)
 		}
 	}
 
-	return devsend.SendWithKey(client, req.Target, req.Amount, req.Key, devsend.GenesisAccount)
+	return devsend.SendWithKeyForNetwork(client, req.Target, req.Amount, req.Key, identity.account, identity.name, identity.hash)
+}
+
+type networkConfig struct {
+	name    string
+	hash    string
+	account string
+	port    int
+}
+
+func networkIdentity(name string) (networkConfig, error) {
+	if name == "" || name == "dev" {
+		return networkConfig{name: "dev", hash: GenesisHash, account: devsend.GenesisAccount, port: DefaultRPCPort}, nil
+	}
+	if name == "beta" {
+		return networkConfig{name: "beta", hash: BetaGenesisHash, account: BetaGenesisAccount, port: BetaDefaultRPCPort}, nil
+	}
+	return networkConfig{}, fmt.Errorf("unsupported network %q; choose dev or beta", name)
 }
 
 // publicKeyFromSeed derives the ed25519 public key the way this ledger's

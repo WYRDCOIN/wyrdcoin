@@ -8,7 +8,7 @@ import (
 
 func TestParseArgs(t *testing.T) {
 	opts, err := parseArgs([]string{"wyrd_111111111111111111111111111111111111111111111111111111", "1.5"})
-	if err != nil || opts.target == "" || opts.amount != "1.5" || opts.rpcURL == "" || opts.keyFile != "" || opts.assumeYes {
+	if err != nil || opts.target == "" || opts.amount != "1.5" || opts.rpcURL != "http://127.0.0.1:24500" || opts.network != "dev" || opts.keyFile != "" || opts.assumeYes {
 		t.Errorf("parseArgs positionals = %+v, %v", opts, err)
 	}
 	opts, err = parseArgs([]string{"--rpc-url=http://127.0.0.1:1234", "--key-file", "/tmp/k", "--yes", "acct", "2"})
@@ -19,11 +19,20 @@ func TestParseArgs(t *testing.T) {
 	if err != nil || opts.rpcURL != "http://[::1]:9999" {
 		t.Errorf("parseArgs --rpc-url value form = %+v, %v", opts, err)
 	}
+	opts, err = parseArgs([]string{"--network", "beta", "acct", "1"})
+	if err != nil || opts.network != "beta" || opts.rpcURL != "http://127.0.0.1:55000" {
+		t.Errorf("parseArgs beta defaults = %+v, %v", opts, err)
+	}
+	opts, err = parseArgs([]string{"--network=beta", "--rpc-url=http://127.0.0.1:15500", "acct", "1"})
+	if err != nil || opts.network != "beta" || opts.rpcURL != "http://127.0.0.1:15500" {
+		t.Errorf("parseArgs beta explicit RPC = %+v, %v", opts, err)
+	}
 	for _, args := range [][]string{
 		{},
 		{"only-target"},
 		{"a", "b", "c"},
 		{"--unknown", "x", "y"},
+		{"--network", "live", "a", "b"},
 		{"--rpc-url"},
 		{"--yes=true", "a", "b"},
 		{"-x", "a", "b"},
@@ -39,7 +48,7 @@ func TestHelp(t *testing.T) {
 	if code := run([]string{"--help"}, strings.NewReader(""), &stdout, &stderr, func(string) string { return "" }); code != 0 {
 		t.Fatalf("run(--help) = %d", code)
 	}
-	for _, want := range []string{"target", "amount", "--key-file", "--rpc-url", "WYRD_GENESIS_PRIVATE_KEY"} {
+	for _, want := range []string{"target", "amount", "--network", "beta", "--key-file", "--rpc-url", "WYRD_GENESIS_PRIVATE_KEY", "genesis_beta_keypair.json"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("help output is missing %q", want)
 		}
