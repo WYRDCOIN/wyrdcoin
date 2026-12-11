@@ -56,6 +56,10 @@ func (b *Bot) Run(ctx context.Context) error {
 		return fmt.Errorf("dial gateway %s: %w", gwURL, err)
 	}
 	defer conn.Close()
+	// Close the WebSocket when the run context is canceled so the blocking
+	// gateway read unblocks and the bot can shut down with the dev supervisor.
+	stopClose := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stopClose()
 	conn.SetReadLimit(1 << 20)
 
 	g := &gateway{conn: conn, log: b.log}

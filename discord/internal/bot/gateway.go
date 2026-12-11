@@ -19,7 +19,6 @@ const (
 	opResume    int = 6
 	opReconnect int = 7
 	opHello     int = 10
-	opAck       int = 11
 )
 
 // Heartbeat defaults; the server-suggested interval from HELLO takes
@@ -118,7 +117,7 @@ func (g *gateway) send(op int, v any) error {
 func (g *gateway) identify(token string) error {
 	return g.send(opIdentify, map[string]any{
 		"token":   token,
-		"intents": 0, // no privileged intents needed for slash commands
+		"intents": 1, // GUILDS is required for guild slash-command interactions; no privileged intents are needed.
 		"properties": map[string]string{
 			"os":      "linux",
 			"browser": "wyrdcoin-discord-bot",
@@ -169,7 +168,7 @@ func (g *gateway) handleEvent(ctx context.Context, token string, ev event, onEve
 	switch ev.Op {
 	case opHello:
 		var hello struct {
-			HeartbeatInterval float64 `json:"heartbeat_interval_ms"`
+			HeartbeatInterval float64 `json:"heartbeat_interval"`
 		}
 		if err := json.Unmarshal(ev.D, &hello); err == nil && hello.HeartbeatInterval > 0 {
 			g.heartbeatInterval = time.Duration(hello.HeartbeatInterval) * time.Millisecond
@@ -183,10 +182,6 @@ func (g *gateway) handleEvent(ctx context.Context, token string, ev event, onEve
 			g.mu.Lock()
 			g.seq = ev.S
 			g.mu.Unlock()
-			// ACK the event so Discord does not resend it.
-			if err := g.send(opAck, *ev.S); err != nil {
-				return fmt.Errorf("ack: %w", err)
-			}
 		}
 		return onEvent(ev)
 	case opReconnect:
@@ -212,7 +207,10 @@ func (g *gateway) startHeartbeat(ctx context.Context) error {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := g.send(opHeartbeat, nil); err != nil {
+				g.mu.Lock()
+				seq := g.seq
+				g.mu.Unlock()
+				if err := g.send(opHeartbeat, seq); err != nil {
 					g.log.Warn("heartbeat failed", "error", err)
 					return
 				}
