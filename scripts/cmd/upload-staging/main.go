@@ -20,7 +20,7 @@ const host = "${WYRDCOIN_NAS_HOST}"
 var (
 	usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
 	releasePattern  = regexp.MustCompile(`^WYRDCOIN_RELEASE=([0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}-[a-f0-9]{12})$`)
-	files           = []string{"compose.yaml", "release.env", "BUILD_INFO", "images.tar.gz", "SHA256SUMS"}
+	files           = []string{"compose.yaml", "compose.beta.yaml", "release.env", "BUILD_INFO", "images.tar.gz", "SHA256SUMS"}
 )
 
 const remoteScript = `
@@ -33,7 +33,7 @@ const remoteScript = `
     tar -xf -
     sha256sum -c SHA256SUMS
     mkdir "$dest"
-    mv compose.yaml release.env BUILD_INFO images.tar.gz SHA256SUMS "$dest/"
+    mv compose.yaml compose.beta.yaml release.env BUILD_INFO images.tar.gz SHA256SUMS "$dest/"
     printf 'Uploaded: %%s\n' "$dest"
 `
 
