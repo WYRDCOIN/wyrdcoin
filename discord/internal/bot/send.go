@@ -170,7 +170,7 @@ func (c *SendCommand) Begin(ctx context.Context, inv Invocation) (*DeferredExecu
 			}
 			switch status {
 			case "submitted":
-				return Response{Content: fmt.Sprintf("✅ **Send submitted successfully.** <@%s> sent **%s WYRD** to `%s`.", inv.UserID, amount, account)}, true, nil
+				return Response{Content: fmt.Sprintf("<@%s> sent **%s WYRD** to `%s`.", inv.UserID, amount, account)}, true, nil
 			case "rejected":
 				return Response{Content: "The wallet did not submit this send. You can review the details and try again if appropriate.", Ephemeral: true}, false, nil
 			case "timeout":
