@@ -65,6 +65,18 @@ func (routeTransferOperations) SubmitPreparedTransfer(_ context.Context, userID 
 	}
 	return "transfer-hash", nil
 }
+func (routeTransferOperations) PrepareRepresentativeChange(_ context.Context, userID int64, account, representative string) (*services.RepresentativeChangeTemplate, error) {
+	if userID != 7 || account != "nano_route" || representative != "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3" {
+		return nil, errors.New("unexpected representative change preparation")
+	}
+	return &services.RepresentativeChangeTemplate{ChangeID: "prepared-change", Representative: representative}, nil
+}
+func (routeTransferOperations) SubmitRepresentativeChange(_ context.Context, userID int64, account, changeID, signature, work string) (string, error) {
+	if userID != 7 || account != "nano_route" || changeID != "prepared-change" || signature != "sig" || work != "work" {
+		return "", errors.New("unexpected representative change submission")
+	}
+	return "representative-hash", nil
+}
 
 func (routeUserResolver) CreateUserFromDiscord(_ context.Context, discordUser models.DiscordUser) (models.User, error) {
 	return models.User{ID: 1, DiscordID: discordUser.DiscordID}, nil
@@ -272,6 +284,44 @@ func TestTransferRoutesRequireAuthAndDispatch(t *testing.T) {
 	SetupRoutesWithTransfers(nil, nil, nil, sessions, routeWalletUsers{}).ServeHTTP(unconfigured, httptest.NewRequest(http.MethodPost, preparePath, nil))
 	if unconfigured.Code != http.StatusServiceUnavailable {
 		t.Errorf("unconfigured transfer status = %d, want 503", unconfigured.Code)
+	}
+	unconfiguredRepresentative := httptest.NewRecorder()
+	SetupRoutesWithTransfers(nil, nil, nil, sessions, routeWalletUsers{}).ServeHTTP(unconfiguredRepresentative, httptest.NewRequest(http.MethodPost, "/wallet/nano_route/representative/prepare", strings.NewReader(`{"representative":"x"}`)))
+	if unconfiguredRepresentative.Code != http.StatusServiceUnavailable {
+		t.Errorf("unconfigured representative change status = %d, want 503", unconfiguredRepresentative.Code)
+	}
+}
+
+func TestRepresentativeChangeRoutesRequireAuthAndDispatch(t *testing.T) {
+	sessions := auth.NewMemorySessionStore()
+	user, err := sessions.Create(models.DiscordUser{DiscordID: "discord-wallet"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := SetupRoutesWithTransfers(nil, nil, handlers.NewTransferHandler(routeTransferOperations{}), sessions, routeWalletUsers{})
+	preparePath := "/wallet/nano_route/representative/prepare"
+	submitPath := "/wallet/nano_route/representative"
+	for _, tc := range []struct{ path, body string }{
+		{preparePath, `{"representative":"wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"}`},
+		{submitPath, `{"change_id":"prepared-change","signature":"sig","work":"work"}`},
+	} {
+		unauthorized := httptest.NewRecorder()
+		mux.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body)))
+		if unauthorized.Code != http.StatusUnauthorized {
+			t.Errorf("%s unauthenticated status = %d, want 401", tc.path, unauthorized.Code)
+		}
+		request := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+		request.AddCookie(&http.Cookie{Name: auth.DefaultSessionCookieName, Value: user.SessionToken})
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Errorf("%s authenticated response = %d %s", tc.path, response.Code, response.Body.String())
+		}
+	}
+	wrongMethod := httptest.NewRecorder()
+	mux.ServeHTTP(wrongMethod, httptest.NewRequest(http.MethodGet, submitPath, nil))
+	if wrongMethod.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET representative change status = %d, want 405", wrongMethod.Code)
 	}
 }
 

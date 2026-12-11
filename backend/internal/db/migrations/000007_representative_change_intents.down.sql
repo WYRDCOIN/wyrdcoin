@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS idx_representative_change_intents_user_expiry;
+DROP TABLE IF EXISTS representative_change_intents;

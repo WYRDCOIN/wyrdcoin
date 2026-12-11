@@ -29,17 +29,27 @@ type TransferOperations interface {
 	SubmitPreparedTransfer(ctx context.Context, userID int64, account, transferID, signature, work string) (string, error)
 }
 
-// TransferHandler accepts a transfer intent and a caller-signed Nano block. It
-// never receives or handles private keys.
-type TransferHandler struct {
-	BaseHandler
-	Transfers    TransferOperations
-	SendRequests *services.SendRequestTracker
+type RepresentativeChangeOperations interface {
+	PrepareRepresentativeChange(ctx context.Context, userID int64, account, representative string) (*services.RepresentativeChangeTemplate, error)
+	SubmitRepresentativeChange(ctx context.Context, userID int64, account, changeID, signature, work string) (string, error)
 }
 
-// NewTransferHandler creates a transfer handler backed by a transfer service.
+var _ RepresentativeChangeOperations = (*services.TransferService)(nil)
+
+// TransferHandler accepts wallet block intents and caller-signed Nano blocks.
+// It never receives or handles private keys.
+type TransferHandler struct {
+	BaseHandler
+	Transfers             TransferOperations
+	RepresentativeChanges RepresentativeChangeOperations
+	SendRequests          *services.SendRequestTracker
+}
+
+// NewTransferHandler creates a transfer handler backed by transfer operations.
 func NewTransferHandler(transfers TransferOperations) *TransferHandler {
-	return &TransferHandler{Transfers: transfers}
+	handler := &TransferHandler{Transfers: transfers}
+	handler.RepresentativeChanges, _ = transfers.(RepresentativeChangeOperations)
+	return handler
 }
 
 type transferPreparePayload struct {

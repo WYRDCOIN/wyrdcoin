@@ -153,13 +153,16 @@ func SetupRoutesWithLiveUpdates(authHandler *handlers.AuthHandler, walletHandler
 		registerWallet("GET /wallet/preferences", http.MethodGet, enrollment.Preferences, resolveWalletUser)
 		registerWallet("PUT /wallet/preferences", http.MethodPut, enrollment.Preferences, resolveWalletUser)
 	}
-	var transfer, prepareTransfer, prepareClaim, submitClaim http.HandlerFunc
+	var transfer, prepareTransfer, prepareClaim, submitClaim, prepareRepresentativeChange, changeRepresentative http.HandlerFunc
 	if transferHandler != nil {
 		transfer, prepareTransfer = transferHandler.Transfer, transferHandler.Prepare
 		prepareClaim, submitClaim = transferHandler.PrepareClaim, transferHandler.SubmitClaim
+		prepareRepresentativeChange, changeRepresentative = transferHandler.PrepareRepresentativeChange, transferHandler.ChangeRepresentative
 	}
 	registerWallet("/wallet/{accountId}/claim/prepare", http.MethodPost, prepareClaim, resolveWalletUser)
 	registerWallet("/wallet/{accountId}/claim", http.MethodPost, submitClaim, resolveWalletUser)
+	registerWallet("/wallet/{accountId}/representative/prepare", http.MethodPost, prepareRepresentativeChange, resolveWalletUser)
+	registerWallet("/wallet/{accountId}/representative", http.MethodPost, changeRepresentative, resolveWalletUser)
 	registerTransfer := func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)

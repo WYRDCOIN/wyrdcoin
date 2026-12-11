@@ -136,6 +136,22 @@ Send only `{"claim_id":"<prepared ID>","signature":"<hex signature>","work":"<he
 
 `200 OK` with `{"hash":"<transaction reference>"}` means the node accepted the claim, not that it is confirmed. Refresh wallet funds and incoming transfers; use transaction history to check confirmation. Invalid input or rejected signature/work returns `400 Bad Request`; an unowned account returns `404 Not Found`. An invalid, expired, used, or stale intent or an unavailable source returns `409 Conflict`: refresh and prepare a fresh claim. If the result is unknown (for example, a lost response or server error), refresh balance, incoming transfers, and history before making a new attempt. Never automatically resubmit.
 
+### Prepare a representative change
+
+`POST /wallet/{accountId}/representative/prepare`
+
+Send only `{"representative":"<public WYRDCOIN account address>"}`. The authenticated caller must own `accountId`. The server validates that the account is open and the requested representative is a valid account address, then stores a short-lived intent containing the current frontier, balance, representative, and an unsigned state change block. Selecting the current representative is rejected as a no-op.
+
+The response includes an opaque `change_id`, `expires_at`, `previous_representative`, `representative`, `work_root`, `work_threshold`, and unsigned `block`. The client computes work and signs locally with the account owner's unlocked wallet. The backend never receives or stores a private key, passphrase, or caller-supplied replacement block.
+
+### Submit a representative change
+
+`POST /wallet/{accountId}/representative`
+
+Send only `{"change_id":"<prepared ID>","signature":"<hex signature>","work":"<hex work>"}`. The server consumes the one-time intent scoped to the signed-in user and account, rechecks that the account frontier, balance, and current representative still match the prepared snapshot, and submits the stored block with the caller's signature and work.
+
+`200 OK` with `{"hash":"<transaction reference>"}` means the node accepted the change block, not that it is confirmed. Invalid input or rejected signature/work returns `400 Bad Request`; preparation for an unowned account returns `404 Not Found`; invalid, expired, used, mismatched, or stale intents return `409 Conflict`. Refresh transaction history and wallet state to check confirmation. If the result is unknown (for example, a lost response or server error), inspect the account's current representative and history before preparing another change; never automatically resubmit.
+
 ## Transaction history
 
 `GET /wallet/{accountId}/history`

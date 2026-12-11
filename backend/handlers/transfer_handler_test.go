@@ -21,16 +21,19 @@ import (
 const handlerTransferRecipient = "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"
 
 type transferHandlerService struct {
-	userID     int64
-	account    string
-	request    services.TransferRequest
-	template   *services.TransferTemplate
-	transferID string
-	signature  string
-	work       string
-	hash       string
-	err        error
-	calls      int
+	userID         int64
+	account        string
+	request        services.TransferRequest
+	template       *services.TransferTemplate
+	transferID     string
+	signature      string
+	work           string
+	hash           string
+	err            error
+	representative string
+	changeID       string
+	repTemplate    *services.RepresentativeChangeTemplate
+	calls          int
 }
 
 func (f *transferHandlerService) PrepareTransfer(_ context.Context, userID int64, account string, request services.TransferRequest) (*services.TransferTemplate, error) {
@@ -42,6 +45,18 @@ func (f *transferHandlerService) PrepareTransfer(_ context.Context, userID int64
 func (f *transferHandlerService) SubmitPreparedTransfer(_ context.Context, userID int64, account, transferID, signature, work string) (string, error) {
 	f.calls++
 	f.userID, f.account, f.transferID, f.signature, f.work = userID, account, transferID, signature, work
+	return f.hash, f.err
+}
+
+func (f *transferHandlerService) PrepareRepresentativeChange(_ context.Context, userID int64, account, representative string) (*services.RepresentativeChangeTemplate, error) {
+	f.calls++
+	f.userID, f.account, f.representative = userID, account, representative
+	return f.repTemplate, f.err
+}
+
+func (f *transferHandlerService) SubmitRepresentativeChange(_ context.Context, userID int64, account, changeID, signature, work string) (string, error) {
+	f.calls++
+	f.userID, f.account, f.changeID, f.signature, f.work = userID, account, changeID, signature, work
 	return f.hash, f.err
 }
 
@@ -141,6 +156,65 @@ func TestTransferHandlerSubmitsPreparedIntent(t *testing.T) {
 	}
 	if !strings.Contains(recorder.Body.String(), `"hash":"block-hash"`) {
 		t.Errorf("submit response = %s", recorder.Body.String())
+	}
+}
+
+func TestRepresentativeChangeHandlerPreparesAndSubmitsClientSignedBlock(t *testing.T) {
+	template := &services.RepresentativeChangeTemplate{
+		ChangeID: "opaque-change-id", Representative: handlerTransferRecipient,
+		Block: blockchain.Block{Type: "state", Subtype: "change", Account: "nano_sender", Representative: handlerTransferRecipient},
+	}
+	service := &transferHandlerService{repTemplate: template, hash: "representative-hash"}
+	handler := NewTransferHandler(service)
+	prepare := transferHandlerRequest(t, http.HandlerFunc(handler.PrepareRepresentativeChange), http.MethodPost,
+		"/wallet/nano_sender/representative/prepare", `{"representative":"`+handlerTransferRecipient+`"}`, true, true)
+	if prepare.Code != http.StatusOK || service.calls != 1 || service.userID != 42 || service.account != "nano_sender" || service.representative != handlerTransferRecipient {
+		t.Fatalf("prepare status=%d calls=%d args user=%d account=%q representative=%q body=%s", prepare.Code, service.calls, service.userID, service.account, service.representative, prepare.Body.String())
+	}
+	if !strings.Contains(prepare.Body.String(), `"change_id":"opaque-change-id"`) || strings.Contains(prepare.Body.String(), `"signature"`) {
+		t.Fatalf("prepare response should contain only an unsigned template: %s", prepare.Body.String())
+	}
+
+	submit := transferHandlerRequest(t, http.HandlerFunc(handler.ChangeRepresentative), http.MethodPost,
+		"/wallet/nano_sender/representative", `{"change_id":"opaque-change-id","signature":"sig","work":"work"}`, true, true)
+	if submit.Code != http.StatusOK || service.calls != 2 || service.userID != 42 || service.account != "nano_sender" || service.changeID != "opaque-change-id" || service.signature != "sig" || service.work != "work" {
+		t.Fatalf("submit status=%d calls=%d args=%+v body=%s", submit.Code, service.calls, service, submit.Body.String())
+	}
+	if !strings.Contains(submit.Body.String(), `"hash":"representative-hash"`) {
+		t.Errorf("submit response = %s", submit.Body.String())
+	}
+}
+
+func TestRepresentativeChangeHandlerValidatesInputAndMapsIntentConflicts(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, body string
+		status             int
+		err                error
+	}{
+		{"wrong method", http.MethodGet, `{}`, http.StatusMethodNotAllowed, nil},
+		{"malformed JSON", http.MethodPost, `{`, http.StatusBadRequest, nil},
+		{"unknown key", http.MethodPost, `{"representative":"` + handlerTransferRecipient + `","private_key":"secret"}`, http.StatusBadRequest, nil},
+		{"missing representative", http.MethodPost, `{}`, http.StatusBadRequest, nil},
+		{"invalid representative", http.MethodPost, `{"representative":"nano_invalid"}`, http.StatusBadRequest, nil},
+		{"unowned account", http.MethodPost, `{"representative":"` + handlerTransferRecipient + `"}`, http.StatusNotFound, services.ErrRepresentativeChangeAccountNotOwned},
+		{"unchanged representative", http.MethodPost, `{"representative":"` + handlerTransferRecipient + `"}`, http.StatusBadRequest, services.ErrRepresentativeUnchanged},
+		{"stale intent", http.MethodPost, `{"change_id":"id","signature":"sig","work":"work"}`, http.StatusConflict, services.ErrRepresentativeChangeIntentUnavailable},
+		{"invalid intent submission", http.MethodPost, `{"change_id":"id","signature":"sig","work":"work"}`, http.StatusBadRequest, services.ErrInvalidRepresentativeChangeSubmission},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &transferHandlerService{err: tc.err}
+			handler := NewTransferHandler(service)
+			endpoint := handler.PrepareRepresentativeChange
+			path := "/wallet/nano_sender/representative/prepare"
+			if strings.Contains(tc.name, "intent") {
+				endpoint = handler.ChangeRepresentative
+				path = "/wallet/nano_sender/representative"
+			}
+			recorder := transferHandlerRequest(t, http.HandlerFunc(endpoint), tc.method, path, tc.body, true, true)
+			if recorder.Code != tc.status {
+				t.Errorf("status = %d, body=%s; want %d", recorder.Code, recorder.Body.String(), tc.status)
+			}
+		})
 	}
 }
 
