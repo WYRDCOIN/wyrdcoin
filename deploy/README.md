@@ -13,7 +13,7 @@ bundle=$(go run ./scripts/cmd/build-staging "$node_binary")
 go run ./scripts/cmd/upload-staging "$bundle"
 ```
 
-The build uses committed backend source, deployment files, and public assets from the parent checkout. It packages three images (node, combined wallet/frontend/backend, and the Discord bot). The bundle contains the Compose file, release tag, build metadata, images, and checksums; it does not include credentials or data. The upload verifies checksums on both ends, refuses to overwrite an existing release directory, and prints the new path. It does not run Docker or switch releases.
+The build uses committed backend source, deployment files, and public assets from the parent checkout. It packages three images (node, combined wallet/frontend/backend, and the Discord bot). The bundle contains the Compose file, release tag, build metadata, images, and checksums; it does not include credentials or data. The upload verifies checksums on both ends, refuses to overwrite an existing release directory, and prints the new path. It does not run Docker or switch releases. Treat each archive as an immutable release unit: its image tags are tied to the recorded parent and node commits. Load only images from the selected release archive; do not rebuild or pull mutable tags when deploying.
 
 If key access is not set up, run `go run ./scripts/cmd/setup-nas-ssh` from a terminal. The upload uses `${WYRDCOIN_SSH_KEY}` unless `WYRDCOIN_SSH_KEY` is set. Use a trusted NAS host key, and load a passphrase-protected key into your agent first. Docker stays admin-only; don't loosen `docker.sock` permissions.
 
@@ -37,6 +37,19 @@ sha256sum -c SHA256SUMS &&
 curl -fsS http://127.0.0.1:18080/api/health
 ```
 
+### Updating one component
+
+A release archive is the source of truth: verify its `SHA256SUMS`, load `images.tar.gz`, and use the accompanying `compose.yaml` and `release.env`. Keep the three service tags in `release.env` coherent unless intentionally testing a mixed release. To select one component from another loaded release, make a private env file containing exactly that component's override (do not edit the archived files). For example, from the selected base release directory:
+
+```sh
+printf '%s\n' 'WYRDCOIN_NODE_RELEASE=<exact-tag-from-the-other-release>' > component.env
+chmod 600 component.env
+sudo docker compose -p wyrdcoin-staging --env-file "$settings" \
+  --env-file release.env --env-file component.env \
+  up -d --no-deps node
+```
+
+For wallet or Discord, use exactly one variable respectively: `WYRDCOIN_WALLET_RELEASE` with service `wallet`, or `WYRDCOIN_DISCORD_RELEASE` with service `discord`. The tag must identify an image already loaded from a verified release archive. `--no-deps` prevents Compose from restarting peers; it does not establish compatibility. Wallet/frontend/backend is a single combined image and cannot be split or independently upgraded. Mixed-version compatibility is not guaranteed. Use a full coherent release for API, RPC, network protocol, ledger, or schema changes; preserve backups and deployment records. A component Compose override can alternatively set only `services.<service>.image` to the exact tag, but the private component env shown here uses the manifest's per-service tag variables.
 Retry readiness after a few seconds if needed. Expect `{"status":"ok","database":"ok","node":"ok"}`. If it stays unhealthy, run `logs --tail=100` in place of `up -d --pull never`. The wallet's auth routes return `503` if OAuth hasn't been configured. The bot starts alongside the wallet and uses the configured Discord token; `WYRDCOIN_API_URL` is set internally to the local backend.
 
 From your workstation, keep this tunnel open and visit `http://localhost:18080` (use `localhost` to match the OAuth callback):

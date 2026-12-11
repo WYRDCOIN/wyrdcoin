@@ -3,7 +3,7 @@
 # host loopback; Docker publishes no ports.
 services:
   node:
-    image: wyrdcoin/staging-node:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+    image: wyrdcoin/staging-node:${WYRDCOIN_NODE_RELEASE:-${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}}
     network_mode: host
     restart: unless-stopped
     init: true
@@ -36,7 +36,7 @@ services:
     volumes:
       - ledger:/var/lib/wyrdcoin-node
   wallet:
-    image: wyrdcoin/staging-wallet:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+    image: wyrdcoin/staging-wallet:${WYRDCOIN_WALLET_RELEASE:-${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}}
     network_mode: host
     restart: unless-stopped
     init: true
@@ -53,7 +53,7 @@ services:
     volumes:
       - wallet:/var/lib/wyrdcoin-wallet
   discord:
-    image: wyrdcoin/staging-discord:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+    image: wyrdcoin/staging-discord:${WYRDCOIN_DISCORD_RELEASE:-${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}}
     network_mode: host
     restart: unless-stopped
     init: true

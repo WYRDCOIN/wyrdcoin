@@ -247,7 +247,7 @@ func run() int {
 		return 1
 	}
 	if err := os.WriteFile(filepath.Join(bundle, "release.env"),
-		[]byte("WYRDCOIN_RELEASE="+release+"\n"), 0o600); err != nil {
+		[]byte(fmt.Sprintf("WYRDCOIN_RELEASE=%s\nWYRDCOIN_NODE_RELEASE=%s\nWYRDCOIN_WALLET_RELEASE=%s\nWYRDCOIN_DISCORD_RELEASE=%s\n", release, release, release, release)), 0o600); err != nil {
 		fmt.Fprintf(os.Stderr, "Could not write release.env: %v\n", err)
 		return 1
 	}

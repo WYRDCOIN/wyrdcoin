@@ -12,7 +12,7 @@
 #     --rpc-url http://127.0.0.1:55000
 services:
   node:
-    image: wyrdcoin/staging-node:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+    image: wyrdcoin/staging-node:${WYRDCOIN_NODE_RELEASE:-${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}}
     network_mode: host
     restart: unless-stopped
     init: true
@@ -46,7 +46,7 @@ services:
     volumes:
       - beta_ledger:/var/lib/wyrdcoin-node
   wallet:
-    image: wyrdcoin/staging-wallet:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+    image: wyrdcoin/staging-wallet:${WYRDCOIN_WALLET_RELEASE:-${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}}
     network_mode: host
     restart: unless-stopped
     init: true
@@ -63,7 +63,7 @@ services:
     volumes:
       - beta_wallet:/var/lib/wyrdcoin-wallet
   discord:
-    image: wyrdcoin/staging-discord:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+    image: wyrdcoin/staging-discord:${WYRDCOIN_DISCORD_RELEASE:-${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}}
     network_mode: host
     restart: unless-stopped
     init: true
