@@ -23,6 +23,10 @@ services:
       - --data_path
       - /var/lib/wyrdcoin-node/data
       - --enable_voting
+      # Set this in node_config before construction; the CLI flag alone is applied too late
+      # for the vote-replier in the currently deployed node build.
+      - --config
+      - node.enable_voting=true
       - --config
       - rpc.enable=true
       - --config
