@@ -59,9 +59,19 @@ services:
       NANO_RPC_URL: http://127.0.0.1:55000
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
-      DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI:-http://localhost:18080/api/auth/callback}
+      DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI:-https://wyrdcoin.beta.pixellight.me/api/auth/callback}
     volumes:
       - beta_wallet:/var/lib/wyrdcoin-wallet
+  discord:
+    image: wyrdcoin/staging-discord:${WYRDCOIN_RELEASE:?set WYRDCOIN_RELEASE}
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    depends_on: [wallet]
+    environment:
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?set DISCORD_BOT_TOKEN in private settings}
+      WYRDCOIN_API_URL: https://wyrdcoin.beta.pixellight.me/api
+      WYRDCOIN_WEB_WALLET_URL: https://wyrdcoin.beta.pixellight.me
 volumes:
   beta_ledger:
   beta_wallet:
