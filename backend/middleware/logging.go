@@ -64,6 +64,11 @@ func (w *loggedResponse) Write(p []byte) (int, error) {
 // Unwrap preserves access to the underlying writer via http.ResponseController.
 func (w *loggedResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// Flush preserves http.Flusher for streaming handlers such as server-sent
+// events. FlushError uses ResponseController so wrapped writers can still
+// expose the underlying implementation through Unwrap.
+func (w *loggedResponse) Flush() { _ = w.FlushError() }
+
 // Hijack supports protocol upgrades such as WebSockets. The upgrade response
 // is written directly on the hijacked connection, so the request is recorded
 // as a protocol switch.

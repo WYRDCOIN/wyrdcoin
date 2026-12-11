@@ -64,6 +64,25 @@ func TestLogRequestsUsesRoutePatternAndMeasuresElapsedTime(t *testing.T) {
 	}
 }
 
+func TestLogRequestsPreservesHTTPFlusher(t *testing.T) {
+	logger, _ := requestTestLogger(t)
+	flushed := false
+	handler := LogRequests(logger, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			t.Fatal("logged response does not implement http.Flusher")
+		}
+		flusher.Flush()
+		flushed = true
+		_, _ = w.Write([]byte("stream"))
+	}))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/events", nil))
+	if !flushed || !recorder.Flushed || recorder.Body.String() != "stream" {
+		t.Fatalf("flushed = %t, recorder.Flushed = %t, body = %q", flushed, recorder.Flushed, recorder.Body.String())
+	}
+}
+
 // httptest.ResponseRecorder treats the first WriteHeader as final even for
 // 103, so record informational responses separately for this test.
 type earlyHintsRecorder struct {
