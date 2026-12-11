@@ -61,14 +61,19 @@ directory is read first; process environment wins):
 | Variable                     | Required | Default                 | Purpose                       |
 |------------------------------|----------|-------------------------|-------------------------------|
 | `DISCORD_BOT_TOKEN`          | yes      | —                       | Discord bot token             |
+| `DISCORD_GUILD_ID`           | no       | —                       | Register commands in this guild for immediate development updates; unset registers globally |
 | `WYRDCOIN_API_URL`           | no       | `http://127.0.0.1:8080` | WYRDCOIN backend base URL (include `/api` when behind NGINX) |
 | `WYRDCOIN_BOT_SHARED_SECRET` | no       | —                       | Reserved for future trusted queries; unused today (all features use public endpoints) |
 | `WYRDCOIN_WEB_WALLET_URL`    | no       | —                       | Web wallet dashboard base URL; `/send` confirmation links point here. Without it `/send` replies that the bot is not configured |
 
-Slash commands must be registered in the Discord Developer Portal (or via
-the REST API) for them to appear; the bot does not automate registration
-yet. Register `/send` with two required STRING options named `recipient`
-and `amount`.
+On startup, the bot fetches its application ID and idempotently bulk-registers
+`/balance` and `/send` through Discord's application-command REST API. If
+`DISCORD_GUILD_ID` is set, registration is guild-scoped and updates appear
+quickly for development; otherwise commands are registered globally, which
+may take time to propagate. The bot owns the application's slash-command set
+and overwrites it during registration. The bot token must have permission to
+manage application commands (include the `applications.commands` install
+scope). No manual Developer Portal command creation is needed.
 
 ## Send flow security boundary
 

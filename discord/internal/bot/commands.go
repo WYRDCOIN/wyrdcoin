@@ -58,6 +58,23 @@ type Command interface {
 	Execute(ctx context.Context, inv Invocation) (Response, error)
 }
 
+type applicationCommandDefinition struct {
+	Name        string                     `json:"name"`
+	Description string                     `json:"description"`
+	Options     []applicationCommandOption `json:"options,omitempty"`
+}
+
+type applicationCommandOption struct {
+	Type        int    `json:"type"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+type commandDefinitionProvider interface {
+	ApplicationCommandDefinition() applicationCommandDefinition
+}
+
 // DeferredExecution represents a command whose response needs to remain
 // open while external work completes. Initial is shown privately after the
 // interaction is deferred; Wait returns the final response and whether it
@@ -110,6 +127,19 @@ func (r *Registry) Names() []string {
 	copy(names, r.names)
 	sort.Strings(names)
 	return names
+}
+
+func (r *Registry) applicationCommandDefinitions() ([]applicationCommandDefinition, error) {
+	definitions := make([]applicationCommandDefinition, 0, len(r.commands))
+	for _, name := range r.Names() {
+		cmd := r.commands[name]
+		provider, ok := cmd.(commandDefinitionProvider)
+		if !ok {
+			return nil, fmt.Errorf("command %q does not provide an application command definition", name)
+		}
+		definitions = append(definitions, provider.ApplicationCommandDefinition())
+	}
+	return definitions, nil
 }
 
 // notImplementedMessage is the placeholder reply the skeleton commands

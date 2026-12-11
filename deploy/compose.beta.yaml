@@ -70,6 +70,7 @@ services:
     depends_on: [wallet]
     environment:
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?set DISCORD_BOT_TOKEN in private settings}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
       WYRDCOIN_API_URL: https://wyrdcoin.beta.pixellight.me/api
       WYRDCOIN_WEB_WALLET_URL: https://wyrdcoin.beta.pixellight.me
 volumes:

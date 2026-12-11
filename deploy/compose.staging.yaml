@@ -60,6 +60,7 @@ services:
     depends_on: [wallet]
     environment:
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?set DISCORD_BOT_TOKEN in private settings}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
       WYRDCOIN_API_URL: http://127.0.0.1:18081
 volumes:
   ledger:

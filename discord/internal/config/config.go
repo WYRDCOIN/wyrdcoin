@@ -14,6 +14,10 @@ type Config struct {
 	// BotToken is the Discord bot token used for the gateway and REST API.
 	BotToken string
 
+	// GuildID optionally limits command registration to one guild for
+	// immediate development/testing updates. Empty registers global commands.
+	GuildID string
+
 	// APIBaseURL is the base URL of the WYRDCOIN backend the bot queries
 	// for balances and send intents. It defaults to the local backend.
 	APIBaseURL string
@@ -40,6 +44,7 @@ const (
 // Environment variable names.
 const (
 	EnvBotToken        = "DISCORD_BOT_TOKEN"
+	EnvGuildID         = "DISCORD_GUILD_ID"
 	EnvAPIBaseURL      = "WYRDCOIN_API_URL"
 	EnvBotSharedSecret = "WYRDCOIN_BOT_SHARED_SECRET"
 	EnvWebWalletURL    = "WYRDCOIN_WEB_WALLET_URL"
@@ -63,6 +68,7 @@ func Load() (Config, error) {
 
 	cfg := Config{
 		BotToken:        os.Getenv(EnvBotToken),
+		GuildID:         strings.TrimSpace(os.Getenv(EnvGuildID)),
 		APIBaseURL:      envOr(EnvAPIBaseURL, defaultAPIBaseURL),
 		BotSharedSecret: os.Getenv(EnvBotSharedSecret),
 		WebWalletURL:    strings.TrimSpace(os.Getenv(EnvWebWalletURL)),

@@ -32,6 +32,62 @@ type gatewayURLResponse struct {
 	URL string `json:"url"`
 }
 
+type applicationResponse struct {
+	ID string `json:"id"`
+}
+
+func (c *restClient) fetchApplicationID(ctx context.Context) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, restBaseURL+"/oauth2/applications/@me", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bot "+c.token)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", apiError("GET current application", resp)
+	}
+	var application applicationResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&application); err != nil {
+		return "", err
+	}
+	if !validDiscordID(application.ID) {
+		return "", fmt.Errorf("current application response has an invalid ID")
+	}
+	return application.ID, nil
+}
+
+func (c *restClient) registerCommands(ctx context.Context, applicationID, guildID string, definitions []applicationCommandDefinition) error {
+	if !validDiscordID(applicationID) {
+		return fmt.Errorf("invalid Discord application ID")
+	}
+	path := fmt.Sprintf("/applications/%s/commands", applicationID)
+	scope := "global"
+	if guildID != "" {
+		if !validDiscordID(guildID) {
+			return fmt.Errorf("invalid Discord guild ID")
+		}
+		path = fmt.Sprintf("/applications/%s/guilds/%s/commands", applicationID, guildID)
+		scope = "guild " + guildID
+	}
+	return c.interactionRequest(ctx, http.MethodPut, restBaseURL+path, definitions, "register "+scope+" application commands")
+}
+
+func validDiscordID(id string) bool {
+	if len(id) < 17 || len(id) > 20 {
+		return false
+	}
+	for _, r := range id {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // fetchGatewayURL returns the gateway WebSocket endpoint for the bot.
 func (c *restClient) fetchGatewayURL(ctx context.Context) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, restBaseURL+"/gateway/bot", nil)

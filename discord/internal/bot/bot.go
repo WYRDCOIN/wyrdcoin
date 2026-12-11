@@ -43,6 +43,23 @@ func New(cfg config.Config, api wyrdcoin.Client, registry *Registry, log *slog.L
 // Run connects to the Discord gateway and serves interactions until ctx
 // is cancelled.
 func (b *Bot) Run(ctx context.Context) error {
+	applicationID, err := b.rest.fetchApplicationID(ctx)
+	if err != nil {
+		return fmt.Errorf("fetch Discord application ID: %w", err)
+	}
+	definitions, err := b.registry.applicationCommandDefinitions()
+	if err != nil {
+		return fmt.Errorf("build application command definitions: %w", err)
+	}
+	if err := b.rest.registerCommands(ctx, applicationID, b.cfg.GuildID, definitions); err != nil {
+		return fmt.Errorf("register Discord application commands: %w", err)
+	}
+	if b.cfg.GuildID != "" {
+		b.log.Info("registered Discord application commands", "scope", "guild", "guild_id", b.cfg.GuildID, "commands", len(definitions))
+	} else {
+		b.log.Info("registered Discord application commands", "scope", "global", "commands", len(definitions))
+	}
+
 	gwURL, err := b.rest.fetchGatewayURL(ctx)
 	if err != nil {
 		return fmt.Errorf("fetch gateway url: %w", err)

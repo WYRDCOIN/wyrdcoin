@@ -18,6 +18,7 @@ func TestLoadRequiresBotToken(t *testing.T) {
 func TestLoadDefaults(t *testing.T) {
 	t.Setenv(EnvBotToken, "token")
 	t.Setenv(EnvAPIBaseURL, "")
+	t.Setenv(EnvGuildID, "")
 	t.Setenv(EnvFile, "")
 
 	cfg, err := Load()
@@ -27,6 +28,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.BotToken != "token" {
 		t.Errorf("BotToken = %q, want token", cfg.BotToken)
 	}
+	if cfg.GuildID != "" {
+		t.Errorf("GuildID = %q, want empty for global commands", cfg.GuildID)
+	}
 	if cfg.APIBaseURL != defaultAPIBaseURL {
 		t.Errorf("APIBaseURL = %q, want %q", cfg.APIBaseURL, defaultAPIBaseURL)
 	}
@@ -35,6 +39,20 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.WebWalletURL != "" {
 		t.Errorf("WebWalletURL = %q, want empty when unset", cfg.WebWalletURL)
+	}
+}
+
+func TestLoadGuildID(t *testing.T) {
+	t.Setenv(EnvBotToken, "token")
+	t.Setenv(EnvGuildID, " 123456789012345678 ")
+	t.Setenv(EnvFile, "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.GuildID != "123456789012345678" {
+		t.Errorf("GuildID = %q, want trimmed ID", cfg.GuildID)
 	}
 }
 

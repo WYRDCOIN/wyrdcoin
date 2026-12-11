@@ -71,6 +71,17 @@ func (*SendCommand) Description() string {
 	return "Send WYRD to another user (confirm in the web wallet)"
 }
 
+func (c *SendCommand) ApplicationCommandDefinition() applicationCommandDefinition {
+	return applicationCommandDefinition{
+		Name:        c.Name(),
+		Description: c.Description(),
+		Options: []applicationCommandOption{
+			{Type: 3, Name: "recipient", Description: "A WYRD account address or Discord user mention", Required: true},
+			{Type: 3, Name: "amount", Description: "Amount of WYRD to send", Required: true},
+		},
+	}
+}
+
 // usageMessage is the reply for missing or malformed command input.
 const usageMessage = "Usage: `/send <recipient> <amount>`\n" +
 	"• **recipient**: a `wyrd_...` account address, or select/mention the Discord user\n" +

@@ -37,6 +37,10 @@ func (*BalanceCommand) Name() string { return "balance" }
 // Description implements Command.
 func (*BalanceCommand) Description() string { return "Check your WYRD balance" }
 
+func (c *BalanceCommand) ApplicationCommandDefinition() applicationCommandDefinition {
+	return applicationCommandDefinition{Name: c.Name(), Description: c.Description()}
+}
+
 // Execute handles one invocation by asking the backend for the invoking
 // user's confirmed total and replying publicly with a mention of that user.
 func (c *BalanceCommand) Execute(ctx context.Context, inv Invocation) (Response, error) {
