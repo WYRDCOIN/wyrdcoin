@@ -7,7 +7,6 @@ import {createIncomingView, readWalletFunds} from './incoming.mjs';
 import {createLiveUpdates} from './live-updates.mjs';
 import {createPendingView} from './pending.mjs';
 import {createPassphraseDialog} from './passphrase-dialog.mjs';
-import {createRepresentativeView} from './representative.mjs';
 import {createSendView} from './send.mjs';
 import {takeSendLink} from './send-link.mjs';
 import {clearWalletUnlock} from './wallet-unlock.mjs';
@@ -35,7 +34,6 @@ const unlockAccept = document.querySelector('#unlock-accept');
 const queueSection = document.querySelector('#claim-queue');
 const lockButton = document.querySelector('#claim-queue-stop');
 const sendSection = document.querySelector('#wallet-send');
-const representativeSection = document.querySelector('#representative-control');
 const incomingList = document.querySelector('#incoming-entries');
 const liveStatus = document.querySelector('#live-status');
 // The pending section only exists on the wallet dashboard; other pages (for
@@ -73,13 +71,6 @@ const claimQueue = queueSection ? createClaimQueue({
     if (lockState.textContent !== message) lockState.textContent = message;
     if (unlockAccept) unlockAccept.textContent = locked ? copy.unlockWalletToAccept : copy.acceptFunds;
   },
-}) : null;
-const representativeView = representativeSection ? createRepresentativeView({
-  section: representativeSection,
-  button: document.querySelector('#representative-change'),
-  current: document.querySelector('#representative-current'),
-  status: document.querySelector('#representative-status'),
-  claimQueue,
 }) : null;
 lockButton?.addEventListener('click', () => lockState.focus());
 // Accepting pending funds is one explicit action: unlock the wallet when it
@@ -119,7 +110,6 @@ function clearWallet(preserveUnlock = false) {
   historyView?.reset();
   incomingView?.reset();
   pendingView?.reset();
-  representativeView?.reset();
   claimQueue?.reset(preserveUnlock);
   sendView?.reset();
   if (historyLink) {
@@ -251,7 +241,6 @@ async function checkSession(setupMessage = '') {
       if (hasIncoming) void incomingView.refresh(account.id, signal, hasIncoming);
       else incomingView.setAccount(account.id, hasIncoming);
       claimQueue?.setAccount(account.id);
-      representativeView?.setAccount(account.id);
       void claimQueue?.restoreUnlock();
       historyLink.href = `/history.html?${new URLSearchParams({account: account.id})}`;
       historyLink.hidden = false;

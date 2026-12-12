@@ -82,13 +82,6 @@ test('worker unlocks encrypted backups locally and returns only a signature or a
   const transfer = {operation: 'session-transfer', block, workRoot: block.previous, review};
   await self.onmessage({data: transfer});
   assert.equal(verify(Buffer.from(replies.shift(), 'hex'), Buffer.from(hash, 'hex'), getPublicKey(key)), true);
-  const representativeBlock = {type: 'state', subtype: 'change', account: review.accountId, previous: block.previous,
-    representative: review.accountId, balance: review.balance, link: '0'.repeat(64)};
-  const representativeReview = {accountId: review.accountId, frontier: block.previous, balance: review.balance,
-    previousRepresentative: review.recipient, representative: review.accountId};
-  await self.onmessage({data: {operation: 'session-representative-change', block: representativeBlock,
-    workRoot: block.previous, review: representativeReview}});
-  assert.match(replies.shift(), /^[0-9A-F]{128}$/);
   await self.onmessage({data: {...transfer, review: {...review, amount: '1'}}});
   assert.deepEqual(replies.shift(), {error: 'amount-mismatch'});
   assert.equal(closed, attempts.length + claimFixtures.length + 1);

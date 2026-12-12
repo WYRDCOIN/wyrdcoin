@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {blake2b, getPublicKey, verify} from '../public/vendor/wallet-curve.mjs';
-import {deriveAccountId, generateSigningKey, signEnrollmentChallenge, signReviewedRepresentativeChange, signReviewedTransfer, validateRepresentativeChangeTemplate} from '../public/wallet-signing.mjs';
+import {getPublicKey, verify} from '../public/vendor/wallet-curve.mjs';
+import {deriveAccountId, generateSigningKey, signEnrollmentChallenge, signReviewedTransfer} from '../public/wallet-signing.mjs';
 import {block, review, key, hash, signature} from './transfer-fixture.mjs';
 
 const fromHex = hex => new Uint8Array(Buffer.from(hex, 'hex'));
@@ -69,32 +69,6 @@ test('refuses wrong keys, mismatched review details and ambiguous or malformed b
   for (const change of [{amount: '0'}, {amount: '1'}, {balance: '1'}, {balance: undefined}]) {
     assert.throws(() => signReviewedTransfer(key, block, block.previous, {...review, ...change}));
   }
-});
-
-test('signs a representative change that preserves the balance and uses a zero link', () => {
-  const representative = accountId;
-  const changeBlock = {type: 'state', subtype: 'change', account: review.accountId, previous: block.previous,
-    representative, balance: review.balance, link: '0'.repeat(64)};
-  const changeReview = {accountId: review.accountId, frontier: block.previous, balance: review.balance,
-    previousRepresentative: review.recipient, representative};
-  validateRepresentativeChangeTemplate(changeBlock, block.previous, changeReview);
-  const actual = signReviewedRepresentativeChange(key, changeBlock, block.previous, changeReview);
-  const message = new Uint8Array(176);
-  message[31] = 6;
-  message.set(getPublicKey(key), 32);
-  message.set(fromHex(block.previous), 64);
-  message.set(getPublicKey(key), 96);
-  let value = BigInt(review.balance);
-  for (let index = 143; index >= 128; index--) {
-    message[index] = Number(value & 255n);
-    value >>= 8n;
-  }
-  const changeHash = blake2b(message, {dkLen: 32});
-  assert.equal(verify(fromHex(actual), changeHash, getPublicKey(key)), true);
-  assert.throws(() => validateRepresentativeChangeTemplate({...changeBlock, balance: '1'}, block.previous, changeReview));
-  assert.throws(() => validateRepresentativeChangeTemplate({...changeBlock, representative: review.recipient}, block.previous,
-    {...changeReview, previousRepresentative: review.recipient, representative: review.recipient}));
-  assert.throws(() => validateRepresentativeChangeTemplate({...changeBlock, link: 'AB'.repeat(32)}, block.previous, changeReview));
 });
 
 test('rejects malformed key and challenge inputs', () => {

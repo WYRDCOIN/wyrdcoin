@@ -1,6 +1,6 @@
 import {openWalletKey, WalletKeyError} from './wallet-key.mjs';
 import {openWalletUnlock, sealWalletUnlock, validUnlockDeadline, walletUnlockMs} from './wallet-unlock.mjs';
-import {deriveAccountId, signReviewedClaim, signReviewedRepresentativeChange, signReviewedTransfer, TransferSigningError, validateClaimTemplate, validateRepresentativeChangeTemplate, validateTransferTemplate} from './wallet-signing.mjs';
+import {deriveAccountId, signReviewedClaim, signReviewedTransfer, TransferSigningError, validateClaimTemplate, validateTransferTemplate} from './wallet-signing.mjs';
 
 // Session keys belong to this worker only. The page can terminate the worker
 // earlier; the worker independently enforces the absolute session lifetime.
@@ -51,16 +51,15 @@ self.onmessage = async ({data: request}) => {
   if (!session && ['unlock-session', 'restore-session'].includes(request.operation)) return openSession(request);
   const sessionClaim = request.operation === 'session-claim';
   const sessionTransfer = request.operation === 'session-transfer';
-  const sessionRepresentativeChange = request.operation === 'session-representative-change';
-  if (session || sessionClaim || sessionTransfer || sessionRepresentativeChange) {
-    if (!session || Date.now() >= session.deadline || (!sessionClaim && !sessionTransfer && !sessionRepresentativeChange) ||
+  if (session || sessionClaim || sessionTransfer) {
+    if (!session || Date.now() >= session.deadline || (!sessionClaim && !sessionTransfer) ||
         request.review?.accountId !== session.accountId) {
       self.postMessage({error: 'session-locked'});
       closeSession();
       return;
     }
     try {
-      const sign = sessionClaim ? signReviewedClaim : sessionTransfer ? signReviewedTransfer : signReviewedRepresentativeChange;
+      const sign = sessionClaim ? signReviewedClaim : signReviewedTransfer;
       self.postMessage(sign(session.key, request.block, request.workRoot, request.review));
     } catch (error) {
       self.postMessage(errorReply(error));
@@ -71,9 +70,8 @@ self.onmessage = async ({data: request}) => {
   let key, result;
   try {
     const claim = request.operation === 'claim';
-    const representativeChange = request.operation === 'representative-change';
-    const validate = claim ? validateClaimTemplate : representativeChange ? validateRepresentativeChangeTemplate : validateTransferTemplate;
-    const sign = claim ? signReviewedClaim : representativeChange ? signReviewedRepresentativeChange : signReviewedTransfer;
+    const validate = claim ? validateClaimTemplate : validateTransferTemplate;
+    const sign = claim ? signReviewedClaim : signReviewedTransfer;
     validate(request.block, request.workRoot, request.review);
     const unlocking = openWalletKey(request.encryptedKey, request.passphrase, request.review.accountId);
     request.passphrase = '';

@@ -164,33 +164,6 @@ export function signReviewedClaim(signingKey, block, workRoot, review) {
   return toHex(sign(claimHash(block, workRoot, review), signingKey));
 }
 
-function representativeChangeHash(block, workRoot, {accountId, frontier, balance, previousRepresentative, representative}) {
-  if (!hasBlockShape(block, 'change', 'link') || block.account !== accountId ||
-      !isHash(frontier) || !isHash(block.previous) || block.previous.toUpperCase() !== frontier.toUpperCase() ||
-      typeof workRoot !== 'string' || workRoot.toUpperCase() !== frontier.toUpperCase() ||
-      !isHash(block.link) || block.link.toUpperCase() !== ZERO_PREVIOUS ||
-      block.representative !== representative || previousRepresentative === representative) {
-    throw new TransferSigningError('invalid-template', 'Representative change details do not match the review.');
-  }
-  decodeAccount(previousRepresentative);
-  const nextBalance = rawAmount(block.balance);
-  if (nextBalance !== rawAmount(balance)) {
-    throw new TransferSigningError('amount-mismatch', 'Representative change must preserve the account balance.');
-  }
-  return stateBlockHash(block, nextBalance, fromHex(block.link));
-}
-
-export function validateRepresentativeChangeTemplate(block, workRoot, review) {
-  representativeChangeHash(block, workRoot, review);
-}
-
-export function signReviewedRepresentativeChange(signingKey, block, workRoot, review) {
-  if (deriveAccountId(signingKey) !== review.accountId) {
-    throw new TransferSigningError('key-mismatch', 'Signing key does not match the account.');
-  }
-  return toHex(sign(representativeChangeHash(block, workRoot, review), signingKey));
-}
-
 // The caller is responsible for releasing the returned key after use.
 export function generateSigningKey() {
   return crypto.getRandomValues(new Uint8Array(KEY_BYTES));

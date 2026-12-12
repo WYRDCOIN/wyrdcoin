@@ -298,50 +298,6 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
     if (unlocked) return signerHandle(unlocked);
   }
 
-  async function withWallet(trigger, action, {title, actionLabel} = {}) {
-    if (!globalThis.isSecureContext || typeof Worker !== 'function') {
-      status.textContent = copy.claimBrowserRequired;
-      return;
-    }
-    const operation = begin();
-    if (!operation) return;
-    const {signal} = operation.controller;
-    let passphrase = '';
-    try {
-      let unlocked = currentUnlock(operation.accountId);
-      if (!unlocked) {
-        passphrase = await requestPassphrase({title, action: actionLabel}, signal);
-        if (signal.aborted || !passphrase) {
-          finish(operation);
-          if (!signal.aborted && trigger?.isConnected) trigger.focus();
-          return;
-        }
-        const backup = await apiRequest(enrollmentPath, {signal});
-        signal.throwIfAborted();
-        if (backup?.account_id !== operation.accountId || backup.encrypted_key == null) {
-          throw new Error('No matching wallet backup.');
-        }
-        unlocked = session = {controller: new AbortController()};
-        armTimeout(unlocked);
-        const opening = openSigner(unlocked, operation.accountId, backup.encrypted_key, passphrase);
-        passphrase = '';
-        await opening;
-      }
-      const localSignal = AbortSignal.any([signal, unlocked.controller.signal]);
-      const result = await action({accountId: operation.accountId, signer: unlocked.signer, signal: localSignal});
-      checkUnlocked(unlocked);
-      retain(unlocked);
-      finish(operation);
-      return result;
-    } catch (error) {
-      if (!signal.aborted) lock();
-      finish(operation);
-      throw error;
-    } finally {
-      passphrase = '';
-    }
-  }
-
   async function unlockForSend(account, backup, passphrase, signal) {
     signal.throwIfAborted();
     if (account !== accountId || active) throw new Error('Wallet changed.');
@@ -366,7 +322,7 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
 
   stop.addEventListener('click', () => lock());
   render();
-  return {setAccount, acceptPending, withWallet, unlockForSend, borrowForSend, restoreUnlock,
+  return {setAccount, acceptPending, unlockForSend, borrowForSend, restoreUnlock,
     claimForSend: (account, signal, target) => drainForSend(account, signal, {target}),
     afterSend: (account, signal, initial) => drainForSend(account, signal, {initial, automatic: true}),
     reset: (preserveUnlock = false) => setAccount(undefined, preserveUnlock)};
