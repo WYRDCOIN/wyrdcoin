@@ -15,8 +15,9 @@ function fixture() {
   const list = {...element(), ownerDocument: {createElement: element}};
   const more = element();
   const acceptButton = element();
-  const view = createIncomingView({status, list, more, acceptButton});
-  return {status, list, more, acceptButton, view};
+  const acceptHint = element();
+  const view = createIncomingView({status, list, more, acceptButton, acceptHint});
+  return {status, list, more, acceptButton, acceptHint, view};
 }
 
 test('reads exact server amounts and does not substitute zero for unknown incoming funds', () => {
@@ -63,9 +64,12 @@ test('incoming details are lazy, paginate, and preserve rendered entries after a
 
 test('confirmed zero incoming hides the list button without requesting details', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected incoming request'));
-  const {more, view} = fixture();
+  const {status, more, acceptButton, acceptHint, view} = fixture();
   view.setAccount('owned', false);
+  assert.equal(status.textContent, 'No incoming transfers yet.');
   assert.equal(more.hidden, true);
+  assert.equal(acceptButton.hidden, true);
+  assert.equal(acceptHint.hidden, true);
   await view.loadMore();
   assert.equal(fetch.mock.callCount(), 0);
   view.setAccount('owned', true);
@@ -75,14 +79,19 @@ test('confirmed zero incoming hides the list button without requesting details',
 test('the incoming list is display-only and enables the single accept action', async t => {
   const entry = {reference: 'A'.repeat(64), amount: '900719925474099312345'};
   t.mock.method(globalThis, 'fetch', async () => Response.json({account: 'owned', incoming: [entry], next: ''}));
-  const {list, acceptButton, view} = fixture();
+  const {list, acceptButton, acceptHint, view} = fixture();
+  assert.equal(acceptButton.hidden, true);
   assert.equal(acceptButton.disabled, true);
   await view.refresh('owned', new AbortController().signal, true);
+  assert.equal(acceptButton.hidden, false);
   assert.equal(acceptButton.disabled, false);
+  assert.equal(acceptHint.hidden, false);
   // Rows carry details only; accepting is one wallet-level action, not per row.
   assert.equal(list.children[0].children.length, 1);
   view.reset();
+  assert.equal(acceptButton.hidden, true);
   assert.equal(acceptButton.disabled, true);
+  assert.equal(acceptHint.hidden, true);
 });
 
 test('empty incoming transfers are not reported as a failed read', async t => {
@@ -90,7 +99,8 @@ test('empty incoming transfers are not reported as a failed read', async t => {
   const {status, more, acceptButton, view} = fixture();
   view.setAccount('owned');
   await view.loadMore();
-  assert.equal(status.textContent, '');
+  assert.equal(status.textContent, 'No incoming transfers yet.');
+  assert.equal(acceptButton.hidden, true);
   assert.equal(acceptButton.disabled, true);
   assert.equal(more.hidden, true);
 });

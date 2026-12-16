@@ -25,10 +25,15 @@ export async function fetchIncomingPage(account, cursor, signal) {
   return data;
 }
 
-// The incoming list is informational only. Accepting funds is a single
-// explicit unlock action owned by the claim queue, not a per-row operation.
-export function createIncomingView({status, list, more, acceptButton}) {
+// The incoming list is informational only. The claim queue owns the single
+// accept action and prompts for the passphrase only if needed.
+export function createIncomingView({status, list, more, acceptButton, acceptHint}) {
   let account, pending, cursor, seen;
+
+  function showAcceptAction(available) {
+    if (acceptButton) acceptButton.hidden = acceptButton.disabled = !available;
+    if (acceptHint) acceptHint.hidden = !available;
+  }
 
   function reset() {
     pending?.abort();
@@ -40,7 +45,7 @@ export function createIncomingView({status, list, more, acceptButton}) {
     status.textContent = '';
     more.hidden = true;
     more.disabled = false;
-    if (acceptButton) acceptButton.disabled = true;
+    showAcceptAction(false);
   }
 
   async function loadPage(refreshSignal, hasIncoming = true) {
@@ -68,8 +73,9 @@ export function createIncomingView({status, list, more, acceptButton}) {
         seen.add(reference);
       }
       cursor = data.next;
-      if (acceptButton) acceptButton.disabled = !(seen.size || cursor);
-      status.textContent = '';
+      const available = Boolean(seen.size || cursor);
+      showAcceptAction(available);
+      status.textContent = available ? '' : copy.noIncomingTransfers;
       more.textContent = copy.loadMoreIncomingTransfers;
       more.hidden = !hasIncoming || !cursor;
       return true;
@@ -88,6 +94,7 @@ export function createIncomingView({status, list, more, acceptButton}) {
   function setAccount(id, hasIncoming = true) {
     reset();
     account = id;
+    if (id && !hasIncoming) status.textContent = copy.noIncomingTransfers;
     more.hidden = !hasIncoming;
     more.textContent = copy.showIncomingTransfers;
   }

@@ -272,7 +272,9 @@ for (const action of ['accept', 'cancel', 'stale', 'uncertain']) {
     state.stale = action === 'stale';
     await queue.acceptPending();
     assert.equal(state.prompts.length, 1);
+    assert.equal(state.prompts[0].title, 'Accept funds');
     assert.equal(state.prompts[0].action, 'Accept funds');
+    assert.match(state.prompts[0].description, /passphrase/);
     assert.equal(state.index, action === 'accept' ? 2 : 0);
     const succeeded = action === 'accept';
     assert.equal(state.locks.at(-1), !succeeded);

@@ -31,10 +31,6 @@
       <div id="wallet-overview" hidden>
         <section aria-labelledby="overview-heading">
           <h2 id="overview-heading" data-text="overview"></h2>
-          <p>
-            <span id="wallet-lock-state" role="status" tabindex="-1"></span>
-            <button id="claim-queue-stop" type="button" hidden data-text="lockWallet"></button>
-          </p>
           <dl>
             <dt data-text="accountId"></dt>
             <dd id="wallet-account" data-wallet-data></dd>
@@ -54,8 +50,9 @@
             <h3 id="incoming-heading" data-text="incomingTransfers"></h3>
             <p id="claim-queue-status" role="status" tabindex="-1"></p>
             <div id="incoming-controls">
-              <button id="unlock-accept" type="button" disabled></button>
               <p id="incoming-status" role="status"></p>
+              <p id="accept-funds-hint" hidden data-text="acceptFundsHint"></p>
+              <button id="unlock-accept" type="button" disabled hidden aria-describedby="accept-funds-hint" data-text="acceptFunds"></button>
               <ul id="incoming-entries" class="history-entries" aria-labelledby="incoming-heading"></ul>
               <button id="incoming-more" type="button" hidden data-text="showIncomingTransfers"></button>
             </div>
@@ -80,6 +77,11 @@
           </form>
           <p id="send-status" role="status" tabindex="-1"></p>
           <button id="send-cancel" type="button" hidden data-text="cancel"></button>
+        </section>
+        <section aria-label="Wallet security">
+          <p id="wallet-lock-state" role="status" tabindex="-1" aria-describedby="wallet-lock-hint"></p>
+          <p id="wallet-lock-hint"></p>
+          <button id="claim-queue-stop" type="button" hidden data-text="lockWallet"></button>
         </section>
       </div>
     </div>

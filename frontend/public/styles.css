@@ -85,6 +85,10 @@ section {
   margin-block-start: 1.5rem;
 }
 
+#wallet-lock-state[data-unlocked="true"] {
+  font-weight: bold;
+}
+
 dt {
   font-weight: bold;
 }

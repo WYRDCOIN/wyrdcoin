@@ -30,6 +30,7 @@ const walletTotal = document.querySelector('#wallet-total');
 const walletIncoming = document.querySelector('#wallet-incoming');
 const incomingControls = document.querySelector('#incoming-controls');
 const lockState = document.querySelector('#wallet-lock-state');
+const lockHint = document.querySelector('#wallet-lock-hint');
 const unlockAccept = document.querySelector('#unlock-accept');
 const queueSection = document.querySelector('#claim-queue');
 const lockButton = document.querySelector('#claim-queue-stop');
@@ -69,7 +70,8 @@ const claimQueue = queueSection ? createClaimQueue({
   onLockChange(locked) {
     const message = locked ? copy.walletLocked : copy.walletUnlocked;
     if (lockState.textContent !== message) lockState.textContent = message;
-    if (unlockAccept) unlockAccept.textContent = locked ? copy.unlockWalletToAccept : copy.acceptFunds;
+    lockState.setAttribute('data-unlocked', String(!locked));
+    lockHint.textContent = locked ? copy.walletProtectedHint : copy.walletUnlockedHint;
   },
 }) : null;
 lockButton?.addEventListener('click', () => lockState.focus());
@@ -83,6 +85,7 @@ const incomingView = incomingMore ? createIncomingView({
   list: incomingList,
   more: incomingMore,
   acceptButton: unlockAccept,
+  acceptHint: document.querySelector('#accept-funds-hint'),
 }) : null;
 incomingMore?.addEventListener('click', incomingView.loadMore);
 const sendView = sendSection ? createSendView(sendSection, {

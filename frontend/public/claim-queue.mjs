@@ -255,7 +255,8 @@ export function createClaimQueue({status, stop, beginOperation, refreshWallet, r
       status.focus?.();
       return drain(operation, unlocked, options);
     }
-    let passphrase = await requestPassphrase({title: copy.unlockWalletToAccept, action: copy.acceptFunds}, signal);
+    let passphrase = await requestPassphrase({title: copy.acceptFunds, description: copy.acceptFundsPassphrase,
+      action: copy.acceptFunds}, signal);
     if (signal.aborted || !passphrase) {
       finish(operation);
       if (!signal.aborted && trigger?.isConnected) trigger.focus();
