@@ -62,6 +62,7 @@ services:
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?set DISCORD_BOT_TOKEN in private settings}
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
       WYRDCOIN_API_URL: http://127.0.0.1:18081
+      WYRDCOIN_WEB_WALLET_URL: ${WYRDCOIN_WEB_WALLET_URL:-https://wyrdcoin.beta.pixellight.me}
 volumes:
   ledger:
   wallet:
